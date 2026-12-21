@@ -1,7 +1,8 @@
-/* Work mosaic prototype. WorkMosaic.jsx positions and sizes every tile. */
+/* Work mosaic. WorkMosaic.jsx positions and sizes every tile. */
 
 .mosaic {
   position: relative;
+  min-height: 40rem; /* until the script measures the cards */
 }
 
 .mosaic-tile {
@@ -63,7 +64,7 @@
   pointer-events: auto;
 }
 
-/* A resting square shows only the picture and its name; readouts wait. */
+/* A resting tile shows only the picture and its name; readouts wait. */
 .mosaic-art :is(.jp-hud, .jp-label, .tp-hud, .work-tag) {
   opacity: 0;
   transition: opacity 260ms ease;
@@ -72,11 +73,6 @@
 .mosaic-tile.is-open :is(.jp-hud, .jp-label, .tp-hud, .work-tag) {
   opacity: 1;
   transition-delay: 200ms;
-}
-
-.mosaic-blank {
-  position: absolute;
-  inset: 0;
 }
 
 .mosaic-name {

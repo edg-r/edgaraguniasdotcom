@@ -780,11 +780,6 @@ nav a:hover {
   margin-bottom: clamp(1.25rem, 3.5vh, 2.25rem);
 }
 
-.work-controls {
-  display: flex;
-  gap: 0.5rem;
-}
-
 .work-inner h2 {
   margin: 0;
   color: #fff;
@@ -792,52 +787,6 @@ nav a:hover {
   font-weight: 400;
   letter-spacing: -0.075em;
   line-height: 1;
-}
-
-.work-list {
-  --work-gap: clamp(1rem, 2.5vw, 2rem);
-  position: relative;
-  display: flex;
-  gap: var(--work-gap);
-  margin: 0;
-  padding: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  list-style: none;
-}
-
-.work-list::-webkit-scrollbar {
-  display: none;
-}
-
-.work-list > li {
-  flex: 0 0 calc((100% - var(--work-gap)) / 2);
-  min-width: 0;
-  scroll-snap-align: start;
-}
-
-.work-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  border: 1px solid rgb(255 255 255 / 16%);
-  color: inherit;
-  text-decoration: none;
-  transition: border-color 180ms ease;
-}
-
-.work-card:hover,
-.work-card:focus-visible {
-  border-color: rgb(255 255 255 / 48%);
-}
-
-.work-card:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
 }
 
 .work-frame {
@@ -954,22 +903,9 @@ nav a:hover {
   .work-panel {
     align-items: flex-start;
   }
-
-  /* One card, with the next one showing at the edge. */
-  .work-list {
-    margin-right: calc(-1 * var(--page-inset));
-  }
-
-  .work-list > li {
-    flex-basis: calc(100% - var(--page-inset) - 1.25rem);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .work-card {
-    transition: none;
-  }
-
   .work-arcs {
     animation: none;
     opacity: 0.8;

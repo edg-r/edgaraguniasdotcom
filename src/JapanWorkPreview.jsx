@@ -311,7 +311,7 @@ export function JapanWorkPreview() {
 
     const ro = window.ResizeObserver && new ResizeObserver(invalidate);
     ro?.observe(root);
-    // The carousel slides this card sideways, which moves the cached box.
+    // The mosaic moves this card, which moves the cached box.
     const onSlide = (e) => {
       if (e.target !== document) invalidate();
     };

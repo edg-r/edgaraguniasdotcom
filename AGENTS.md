@@ -33,7 +33,10 @@ Build app UI in `src/`. The public site is deployed through the repository's Git
 - `.github/workflows/refresh-tidepool.yml` compares `/tidepool/revision.txt` with Tidepool's `main` every three hours and redeploys when they differ. To publish a Tidepool change at once, run `gh workflow run deploy-pages.yml --repo edg-r/edgaraguniasdotcom`. GitHub turns off scheduled workflows after 60 days without a commit here; run `gh workflow enable refresh-tidepool.yml` to restore it.
 - The Work card counts come from the published data at build time, so do not type them by hand. The card shows one creature for about every 30 listings of a kind. Its background, `source-images/work-tidepool-pool.png`, is Tidepool's own hero in dark mode at 1120 by 700 with the header, text, and creatures hidden.
 
-## Work carousel
+## Work mosaic
 
-- The Work cards sit in one looping sideways row (Edgar, 2026-12-21): two across on wide screens, one with a peek of the next on phones. The row advances one card about every seven seconds while in view. It waits while someone moves the pointer over it, swipes, or has keyboard focus in it, and starts paused under reduced motion. Keep the pause button and arrows.
-- `WorkCarousel` in `src/App.jsx` moves off-screen cards to the other end of the row instead of cloning them, so it needs at least one more card than fits on screen.
+- Work is a mosaic of tiles, each with a picture and a short name (Edgar, 2026-12-21; it replaced a rotating carousel). Pointing at a tile turns it into the full card, wakes its interactive picture, and pushes the others aside. On touch, the first tap opens a card and the second follows its link.
+- `src/WorkMosaic.jsx` computes every tile's box and moves them all with one interruptible spring. The tiles always fill the whole block, with no empty space (Edgar asked for this). At rest the first project leads with a large tile. An open card takes the half the pointer is in, and the rest fill the other half.
+- An opening card must always cover the pointer that opened it, or it slips out from under the pointer and flickers. Keep that true when changing the layouts.
+- The section's height does not change on wide screens.
+- To add a project, add it to `workProjects` with a `short` name and a `focus` (0 left to 1 right: which part of its picture the tile keeps).
