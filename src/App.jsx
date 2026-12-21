@@ -28,7 +28,7 @@ const workProjects = [
     published: 'Published Dec 10, 2026',
     gap: "On a road trip in summer 2024, I saw a dying palm grove in southeastern Morocco. The global irrigation map I tested is nearly blank there, and a blank is easy to misread as no irrigation.",
     project:
-      'Used satellite imagery to find farmland far from rivers and canals, a likely sign of groundwater pumping. In one desert province, cropland grew despite new limits on watermelon farming.',
+      'Used satellite imagery to find farmland far from rivers and canals, a likely sign of groundwater pumping. In one desert province, cropland grew despite new limits on watermelon farming, suggesting that farmers switched to other crops and kept pumping.',
     href: '/morocco-groundwater/',
   },
   {
