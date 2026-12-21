@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { JapanWorkPreview } from './JapanWorkPreview.jsx';
+import { TIDEPOOL_TOTAL, TidepoolWorkPreview } from './TidepoolWorkPreview.jsx';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
@@ -30,11 +31,24 @@ const workProjects = [
       'Used satellite imagery and maps of rivers and canals to find farmland more than 5 km from surface water, a likely sign of groundwater pumping. In the desert province of Zagora, cropland grew from 125 to 217 square kilometers between 2021 and 2024, even after a 2022 cap on watermelon farming.',
     href: '/morocco-groundwater/',
   },
+  {
+    id: 'tidepool',
+    title: 'Tidepool: Hard-to-Find Funding at UC San Diego',
+    kind: 'Open dataset & web app',
+    published: 'Published Dec 8, 2026',
+    gapLabel: 'Problem:',
+    gap: 'Paid opportunities at UC San Diego sit scattered across department pages, college newsletters, and office PDFs. Many go to whoever happens to hear about them.',
+    project: `Built a structured dataset of ${TIDEPOOL_TOTAL} grants, fellowships, scholarships, stipended roles, and other paid opportunities, each linked to its official page. Deployed a read-only Model Context Protocol (MCP) server on Cloudflare Workers with four tools that let Claude, ChatGPT, and Cursor query the live data. Deadlines publish as subscribable iCalendar feeds.`,
+    href: '/tidepool/',
+  },
 ];
 
 function WorkPreview({ id }) {
   if (id === 'japan') {
     return <JapanWorkPreview />;
+  }
+  if (id === 'tidepool') {
+    return <TidepoolWorkPreview />;
   }
   return (
     <>
@@ -144,12 +158,13 @@ function useWorkPointer(ref, id) {
 }
 
 const prefetched = new Set();
+// Morocco embeds its styles and script in the document.
+const projectAssets = { japan: __JAPAN_ASSETS__, tidepool: ['styles.css', 'app.js'] };
 
 function prefetchProject({ href, id }) {
   if (prefetched.has(href) || navigator.connection?.saveData) return;
   prefetched.add(href);
-  // Morocco embeds its styles and script in the document.
-  for (const asset of id === 'japan' ? ['', ...__JAPAN_ASSETS__] : ['']) {
+  for (const asset of ['', ...(projectAssets[id] ?? [])]) {
     const link = document.createElement('link');
     link.rel = 'prefetch';
     link.href = href + asset;
@@ -178,7 +193,7 @@ function WorkCard({ project }) {
         <span className="work-title">{project.title}</span>
         <span className="work-facts">
           <span className="work-fact">
-            <span className="work-label">Research Gap:</span> {project.gap}
+            <span className="work-label">{project.gapLabel ?? 'Research Gap:'}</span> {project.gap}
           </span>
           <span className="work-fact">
             <span className="work-label">Project:</span> {project.project}

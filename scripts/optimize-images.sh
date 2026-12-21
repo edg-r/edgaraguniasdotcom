@@ -25,3 +25,6 @@ encode about-family.jpg about-family.webp 1800
 encode about-father-and-children.jpg about-father-and-children.webp 671
 
 cwebp -quiet -q 88 -m 6 -sharp_yuv source-images/work-japan-map.jpg -o public/images/work-japan-map.webp
+
+# Tidepool's own moonlit pool with the text, header and creatures hidden (see AGENTS.md).
+cwebp -quiet -q 74 -m 6 -sharp_yuv source-images/work-tidepool-pool.png -o public/images/work-tidepool-pool.webp

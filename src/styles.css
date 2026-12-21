@@ -930,6 +930,41 @@ nav a:hover {
   }
 }
 
+/* An odd project out spans the row, its picture in line with the column above. */
+@media (min-width: 761px) {
+  .work-list > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .work-list > li:last-child:nth-child(odd) .work-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(1rem, 2.5vw, 2rem);
+  }
+
+  .work-list > li:last-child:nth-child(odd) .work-frame {
+    aspect-ratio: auto;
+    border-right: 1px solid rgb(255 255 255 / 16%);
+    border-bottom: 0;
+  }
+
+  /* At least 16:10, and taller when the text beside it is. */
+  .work-list > li:last-child:nth-child(odd) .work-frame::before {
+    display: block;
+    padding-top: 62.5%;
+    content: '';
+  }
+
+  .work-list > li:last-child:nth-child(odd) .work-body {
+    align-self: center;
+    padding-left: 0;
+  }
+
+  .work-list > li:last-child:nth-child(odd) .work-title {
+    text-wrap: balance;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .work-card {
     transition: none;

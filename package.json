@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && node scripts/prerender.mjs",
+    "sync:tidepool": "node scripts/sync-tidepool.mjs",
+    "dev": "node scripts/sync-tidepool.mjs --if-missing && vite",
+    "build": "node scripts/sync-tidepool.mjs && vite build && node scripts/prerender.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

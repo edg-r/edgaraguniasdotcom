@@ -1,0 +1,28 @@
+name: Refresh Tidepool
+
+# Redeploys the site when edg-r/tidepool-ucsd has a newer commit than the copy
+# served at /tidepool/. Each deploy builds Tidepool from its main branch.
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Redeploy if Tidepool changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(git ls-remote https://github.com/edg-r/tidepool-ucsd.git refs/heads/main | cut -f1)
+          test -n "$latest"
+          live=$(curl -fsSL "https://edgaragunias.com/tidepool/revision.txt?at=$(date +%s)" || true)
+          echo "Tidepool main: $latest"
+          echo "Served copy:   $live"
+          if [ "$latest" != "$live" ]; then
+            gh workflow run deploy-pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          fi

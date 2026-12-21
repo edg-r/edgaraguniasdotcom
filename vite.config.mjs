@@ -8,8 +8,17 @@ const japanAssets = Array.from(
   match => match[1],
 );
 
+// Listing counts for the Tidepool card come from the data being published.
+const tidepoolCounts = {};
+for (const { category } of JSON.parse(readFileSync(new URL("./public/tidepool/opportunities.json", import.meta.url), "utf8"))) {
+  tidepoolCounts[category] = (tidepoolCounts[category] || 0) + 1;
+}
+
 export default defineConfig({
-  define: { __JAPAN_ASSETS__: JSON.stringify(japanAssets) },
+  define: {
+    __JAPAN_ASSETS__: JSON.stringify(japanAssets),
+    __TIDEPOOL_COUNTS__: JSON.stringify(tidepoolCounts),
+  },
   esbuild: { jsx: "automatic", jsxImportSource: "preact" },
   // The single page has just 5 KB of compressed styles. Ship them with
   // the document so first paint doesn't wait for a stylesheet round trip.
