@@ -8,3 +8,5 @@ dist/
 public/tidepool/
 # Prepared pictures that are off the photo table (npm run arrange)
 photo-shelf/
+# Full-size gallery originals stay on this Mac; the repository is public
+source-images/gallery/
