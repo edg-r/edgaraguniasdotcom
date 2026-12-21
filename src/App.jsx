@@ -16,7 +16,7 @@ const workProjects = [
     title: 'Japanese Investment in the U.S.',
     kind: 'Empirical dataset & geospatial analysis',
     published: 'Published Nov 5, 2026',
-    gap: "Neither the U.S. Bureau of Economic Analysis (BEA) nor Japan's Ministry of Finance (MOF) and Bank of Japan (BOJ) publish Japanese Foreign Direct Investment (FDI) positions by U.S. state. BEA reports state-level employment and gross property, plant, and equipment for Japanese-owned affiliates, but these aggregates do not identify individual investments, their announced values, or their timing.",
+    gap: 'No U.S. or Japanese agency publishes the value of Japanese direct investment by U.S. state. Official state data covers jobs and physical assets, but does not show individual investments.',
     project:
       'Built an open-source dataset of 352 documented investment events ($331.8 billion across 43 states and Washington, D.C., 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
