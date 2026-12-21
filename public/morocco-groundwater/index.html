@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pumping the Desert: Morocco groundwater irrigation</title>
+<title>Desert Power: Climate Adaptation and Water Scarcity in Morocco</title>
 <meta name="description" content="A Geographic Information Systems (GIS) study of irrigation far from mapped rivers and canals in arid Morocco, with a case study of Tata and Zagora provinces.">
 <meta name="theme-color" content="#000000">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext x='50' y='0.88em' font-size='90' text-anchor='middle'%3E%F0%9F%8C%8D%3C/text%3E%3C/svg%3E">
@@ -233,9 +233,41 @@ dialog.lb::backdrop{background:rgb(0 0 0 / 88%)}
 footer{margin-top:clamp(4rem,8vw,6.5rem);padding:2rem 0 3rem;border-top:1px solid var(--line);font-size:.86rem;line-height:1.5;color:var(--silver)}
 footer p{max-width:48rem;margin:0}
 
+
+/* regression read-out */
+.readout{margin-top:clamp(2.5rem,5vw,3.75rem)}
+.readout h3{font-size:clamp(1.45rem,2.5vw,2.1rem);line-height:1.12;letter-spacing:-.045em;font-weight:500;max-width:46rem;margin:0 0 1.4rem}
+.specs{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.specs li{display:grid;grid-template-columns:minmax(9rem,13rem) minmax(0,1fr) minmax(7rem,9rem);gap:1rem 2rem;align-items:baseline;padding:1.05rem 0;border-bottom:1px solid var(--line-soft)}
+.specs .nm{font-weight:500;color:var(--cream);letter-spacing:-.015em}
+.specs .nm small{display:block;margin-top:.15rem;font-weight:400;font-size:.8rem;color:var(--silver)}
+.specs .tx{margin:0;max-width:40rem;color:rgb(255 255 255 / 84%);font-size:.98rem;line-height:1.5}
+.specs .tx strong{color:var(--ink);font-weight:500}
+.specs .iv{justify-self:end;text-align:right;font-size:1.35rem;font-weight:500;letter-spacing:-.03em;color:var(--palm);font-variant-numeric:tabular-nums lining-nums}
+.specs .iv small{display:block;margin-top:.15rem;font-size:.74rem;font-weight:400;letter-spacing:0;color:var(--silver)}
+.specs li.main .nm{box-shadow:-1rem 0 0 -.9rem var(--cream)}
+.takeaway{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(1.5rem,4vw,3rem);margin-top:clamp(1.75rem,3.5vw,2.5rem)}
+.takeaway article{padding-top:1rem;border-top:2px solid var(--palm)}
+.takeaway article.warn{border-top-color:var(--rust)}
+.takeaway h4{font-size:.9rem;font-weight:500;color:var(--silver);margin:0 0 .6rem}
+.takeaway p{margin:0;font-size:clamp(1.05rem,1.6vw,1.25rem);line-height:1.35;letter-spacing:-.022em;color:var(--cream);max-width:34rem}
+
+/* conclusion */
+.concl .say{max-width:56rem}
+.concl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1rem,2.5vw,2rem);margin-top:clamp(1.75rem,3.5vw,2.5rem)}
+.concl-grid article{padding:clamp(1.25rem,2.5vw,1.75rem);border:1px solid var(--line);border-radius:16px;background:var(--raise)}
+.concl-grid h3{font-size:clamp(1.15rem,1.8vw,1.4rem);line-height:1.15;letter-spacing:-.035em;margin-bottom:.6rem}
+.concl-grid p{margin:0;font-size:.97rem;line-height:1.5;color:rgb(255 255 255 / 84%);max-width:34rem}
+.concl-grid p strong{color:var(--ink);font-weight:500}
+.concl-grid article.rust{border-top:2px solid var(--rust)}
+.concl-grid article.palm{border-top:2px solid var(--palm)}
+.verdict{margin:clamp(2rem,4vw,3rem) 0 0;padding-top:1.2rem;border-top:1px solid var(--line);font-size:clamp(1.3rem,2.4vw,1.9rem);line-height:1.2;letter-spacing:-.04em;font-weight:500;color:var(--cream);max-width:46rem}
+
 /* ---------- responsive ---------- */
 @media (max-width:1000px){
   .hero-grid,.split,.reg-top{grid-template-columns:1fr}
+  .specs li{grid-template-columns:minmax(8rem,11rem) minmax(0,1fr)}
+  .specs .iv{grid-column:2;justify-self:start;text-align:left}
   .hero-grid{align-items:start}
   .front{max-width:34rem}
   .ledger{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -244,7 +276,9 @@ footer p{max-width:48rem;margin:0}
 }
 @media (max-width:760px){
   .topbar nav{display:none}
-  .photos,.maps,.duo,.gets,.lines,.charts{grid-template-columns:1fr}
+  .photos,.maps,.duo,.gets,.lines,.charts,.takeaway,.concl-grid{grid-template-columns:1fr}
+  .specs li{grid-template-columns:1fr}
+  .specs .iv{grid-column:1}
   .sources ul{columns:1}
   .sec-head{display:block}
   .sec-head p{text-align:left;margin-top:.7rem}
@@ -265,12 +299,13 @@ footer p{max-width:48rem;margin:0}
 
 <header class="topbar">
   <div class="wrap">
-    <a class="home" href="/">&larr; Edgar Agunias</a>
+    <a class="home" href="/#work">&larr; Edgar Agunias</a>
     <nav aria-label="Sections">
       <a href="#findings">Findings</a>
       <a href="#regression">Regression</a>
       <a href="#maps">Maps</a>
       <a href="#method">Method</a>
+      <a href="#conclusion">Conclusion</a>
       <a href="#paper">Paper</a>
     </nav>
   </div>
@@ -281,7 +316,7 @@ footer p{max-width:48rem;margin:0}
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <h1>Pumping the Desert</h1>
+        <h1>Desert Power: Climate Adaptation and Water Scarcity in Morocco</h1>
         <p class="lede">In summer 2024 I drove past dying date palms near Foum Zguid and used Geographic Information Systems (GIS) to ask what maps can reveal about the groundwater underneath.</p>
         <div class="actions">
           <a class="pill solid" href="assets/final/downloads/Desert-Power-Morocco-Groundwater-Paper.pdf" target="_blank" rel="noopener" title="Portable Document Format (PDF), 4.1 MB">Read Paper (PDF, 4.1 MB)</a>
@@ -496,6 +531,50 @@ footer p{max-width:48rem;margin:0}
       </table>
     </div>
     <p class="tnote">Dependent variable is the percent of each 1 km cell mapped as irrigated by GMIA-NEXT (probability &ge; 50), 2023/24. Standard errors clustered by province in parentheses. *** p &lt; 0.01, ** p &lt; 0.05, * p &lt; 0.1 (two-tailed). Of 408,615 grid cells, the 408,531 with complete climate data enter the national models. Column (5) drops provinces where valid GMIA-NEXT pixels cover less than 1% of land. AI = aridity index. AIC = Akaike Information Criterion.</p>
+
+    <div class="readout">
+      <h3>Distance to water barely matters in the desert.</h3>
+      <ol class="specs" aria-label="What each specification shows">
+        <li>
+          <span class="nm">(1) Baseline<small>No interaction</small></span>
+          <p class="tx">Far cells hold <strong>7.84 points less</strong> irrigated land, and arid cells hold 15.08 points less. This model forces one distance penalty on the whole country, so it hides the split.</p>
+          <span class="iv">&minus;7.84<small>one penalty for everyone</small></span>
+        </li>
+        <li class="main">
+          <span class="nm">(2) Main, 5 km<small>Rivers and canals</small></span>
+          <p class="tx">Non-arid cells lose <strong>16.33 points</strong> beyond 5 km. Arid cells lose about <strong>3.4</strong> (&minus;16.33 + 12.92). The interaction is <strong>+12.92 (p = 0.010)</strong>. The paper rejects the null for Test 1.</p>
+          <span class="iv">&minus;3.4<small>arid far penalty</small></span>
+        </li>
+        <li>
+          <span class="nm">(3) 10 km<small>Stricter &ldquo;far&rdquo;</small></span>
+          <p class="tx">Same pattern. The penalty is 12.36 points in wetter land and about <strong>2.5</strong> in arid land. The interaction stays positive at <strong>+9.82</strong> (p &lt; 0.05).</p>
+          <span class="iv">&minus;2.5<small>arid far penalty</small></span>
+        </li>
+        <li>
+          <span class="nm">(4) Rivers only<small>Canals dropped</small></span>
+          <p class="tx">Without canals the interaction shrinks to <strong>+9.08</strong> (p &lt; 0.05). Big canal-fed farms look like far-from-water farms when canals go unmapped. Adding canals nearly halves Morocco&rsquo;s arid far-from-water irrigation and puts Taroudant, in the Souss Basin, first in the national ranking.</p>
+          <span class="iv">&asymp; 0<small>arid far penalty</small></span>
+        </li>
+        <li>
+          <span class="nm">(5) GMIA &ge; 1%<small>58 provinces</small></span>
+          <p class="tx">Dropping provinces where the irrigation map is nearly blank leaves the interaction positive at <strong>+10.28</strong>, significant at the 10% level (p &lt; 0.1). The result survives the data holes, with less precision.</p>
+          <span class="iv">&minus;6.8<small>arid far penalty</small></span>
+        </li>
+      </ol>
+      <p class="tnote">Arid far penalty = Far coefficient + Arid &times; Far coefficient, summed from Table 2. Column (2) has the highest R&sup2; (0.182) and lowest AIC (3,472.2) of the full-sample models, and 5 km is the main cutoff for that reason.</p>
+
+      <div class="takeaway">
+        <article>
+          <h4>Why the positive Arid &times; Far term matters</h4>
+          <p>In wetter land, irrigation hugs rivers and canals. In the desert, it spreads far from them. A positive &beta;<sub>3</sub> means irrigated land in arid Morocco does not depend on surface water the way it does elsewhere.</p>
+        </article>
+        <article class="warn">
+          <h4>What it implies about groundwater</h4>
+          <p>Farms far from rivers in a place with almost no rain must be pumping from below. The paper reads this as likely groundwater dependence. It never observes a pump, so the result describes a pattern and proves no cause.</p>
+        </article>
+      </div>
+    </div>
+
   </div>
 </section>
 
@@ -540,6 +619,33 @@ footer p{max-width:48rem;margin:0}
         <li>ESA WorldCover 10 m 2021 v200, Zanaga et al. (2022), <a href="https://doi.org/10.5281/zenodo.7254221">Zenodo</a>.</li>
       </ul>
     </div>
+  </div>
+</section>
+
+<section id="conclusion" class="concl" aria-labelledby="conclusion-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="conclusion-h">Conclusion</h2><p>What the maps, the regressions, and the dying palms add up to.</p></div>
+    <p class="say">Desert farming in Morocco no longer depends on rivers. In wetter land, irrigation stays close to surface water. In the desert, it has spread far beyond traditional oasis waterways and canals.</p>
+    <div class="concl-grid">
+      <article class="rust">
+        <h3>A cobra effect in the oases</h3>
+        <p>Drip and solar subsidies helped farmers adapt to a drier climate. They also made each hectare use water more efficiently and made new hectares in the open desert profitable. Each farmer gained. The commons lost. <strong>The palms at the oasis edge pay the bill</strong>, because old groves and new watermelon fields pump from the same groundwater.</p>
+      </article>
+      <article class="rust">
+        <h3>A second cobra effect risks the bans</h3>
+        <p>Zagora&rsquo;s watermelon area fell by almost half after its 2022 cap, yet its arid cropland grew from <strong>125 to 217 km&sup2;</strong> between 2021 and 2024. Farmers with expensive solar pumps likely switched crops. Zagora and Tata still lead the driest provinces in farmland far from water, even after restricting watermelon.</p>
+      </article>
+      <article class="palm">
+        <h3>Meter the pumps first</h3>
+        <p>Morocco should register and meter pumps and permit groundwater use before funding new irrigation. Zagora&rsquo;s 2026&ndash;27 rules require farms outside the oases to use metered water from an aquifer verified as renewable. <strong>That is an excellent start.</strong></p>
+      </article>
+      <article>
+        <h3>The global map cannot see the oases</h3>
+        <p>GMIA-NEXT has no valid pixels in Tata and almost none in Zagora, exactly where the watermelon boom happened. Satellites that weigh water from orbit are too coarse, at roughly 300 km, to tell which farms pump. Ten-meter land cover fills the hole. Without it, policy would aim at the wrong places.</p>
+      </article>
+    </div>
+    <p class="tnote">Limits: distance to mapped water stands in for groundwater use, and no pump is observed. Missing wadis and khettaras, wild shrubs counted as trees, and a single snapshot taken after the restrictions all limit causal claims. The paper has no ground truth data.</p>
+    <p class="verdict">Metering pumps is the next logical step. Until then, the palms at the oasis edge are the best gauge Morocco has.</p>
   </div>
 </section>
 

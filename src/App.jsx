@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { JapanWorkPreview } from './JapanWorkPreview.jsx';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
@@ -12,16 +13,18 @@ const workProjects = [
   {
     id: 'japan',
     title: 'Japanese Investment in the U.S.',
-    kind: 'Interactive map',
-    gap: 'The U.S. Bureau of Economic Analysis (BEA) does not publish state-by-state Japanese Foreign Direct Investment (FDI) positions.',
+    kind: 'Empirical dataset & geospatial analysis',
+    published: 'Published Nov 5, 2026',
+    gap: "Neither the U.S. Bureau of Economic Analysis (BEA) nor Japan's Ministry of Finance (MOF) and Bank of Japan (BOJ) publish state-by-state Japanese Foreign Direct Investment (FDI) positions.",
     project:
       'Built an open-source dataset of 343 documented investment events ($331.8 billion across 41 states, 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
   },
   {
     id: 'morocco',
-    title: 'Pumping the Desert: Groundwater Irrigation in Morocco',
+    title: 'Desert Power: Climate Adaptation and Water Scarcity in Morocco',
     kind: 'Geographic Information Systems (GIS) analysis',
+    published: 'Published Dec 10, 2026',
     gap: "Global irrigation maps like the Next-Generation Global Map of Irrigated Areas (GMIA-NEXT) leave southeastern Morocco's arid oasis belt almost completely blank (0% valid pixels in Tata, 0.067% in Zagora).",
     project:
       'Combined 2,213 km of mapped canals and 10-meter satellite land cover across 408,531 one-kilometer cells and 69 provinces to map off-waterway irrigation and track arid Zagora cropland growth from 2021 to 2024.',
@@ -31,40 +34,14 @@ const workProjects = [
 
 function WorkPreview({ id }) {
   if (id === 'japan') {
-    return (
-      <>
-        <img
-          loading="lazy"
-          className="work-base"
-          src="/images/work-japan-map.webp"
-          alt=""
-          width="1280"
-          height="800"
-          decoding="async"
-        />
-        <svg
-          className="work-arcs"
-          viewBox="0 0 160 100"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-        >
-          <path d="M6 30 Q 52 -6 98 40" />
-          <path d="M4 44 Q 56 6 112 52" />
-          <path d="M10 58 Q 60 18 128 62" />
-          <circle cx="98" cy="40" r="1.6" />
-          <circle cx="112" cy="52" r="1.6" />
-          <circle cx="128" cy="62" r="1.6" />
-        </svg>
-        <span className="work-badge">$331.8B · 343 events · 41 states</span>
-      </>
-    );
+    return <JapanWorkPreview />;
   }
   return (
     <>
       <img
         loading="lazy"
         className="work-base"
-        src="/morocco-groundwater/assets/final/se_lc.jpg"
+        src="/morocco-groundwater/assets/final/se_gmia.jpg"
         alt=""
         width="1440"
         height="1184"
@@ -73,7 +50,7 @@ function WorkPreview({ id }) {
       <img
         loading="lazy"
         className="work-top"
-        src="/morocco-groundwater/assets/final/se_gmia.jpg"
+        src="/morocco-groundwater/assets/final/se_lc.jpg"
         alt=""
         width="1440"
         height="1184"
@@ -82,8 +59,8 @@ function WorkPreview({ id }) {
       <span className="work-split" aria-hidden="true">
         <span className="work-split-line" />
       </span>
-      <span className="work-tag work-tag-left">GMIA-NEXT 2023/24</span>
-      <span className="work-tag work-tag-right">10m Satellite 2024</span>
+      <span className="work-tag work-tag-left">10m Satellite 2024</span>
+      <span className="work-tag work-tag-right">GMIA-NEXT 2023/24</span>
     </>
   );
 }
@@ -92,10 +69,11 @@ function WorkPreview({ id }) {
 // elapsed time. Touch input and reduced motion keep the static default.
 function useWorkPointer(ref, id) {
   useEffect(() => {
+    if (id !== 'morocco') return undefined;
     const frame = ref.current;
     if (!frame) return undefined;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const target = { mx: 0.5, my: 0.5, reveal: 0.52 };
+    const target = { mx: 0.5, my: 0.5, reveal: 0.08 };
     const now = { ...target };
     let raf = 0;
     let last = 0;
@@ -139,7 +117,7 @@ function useWorkPointer(ref, id) {
     const onLeave = () => {
       target.mx = 0.5;
       target.my = 0.5;
-      target.reveal = 0.52;
+      target.reveal = 0.08;
       kick();
     };
     apply();
@@ -193,7 +171,10 @@ function WorkCard({ project }) {
         <WorkPreview id={project.id} />
       </span>
       <span className="work-body">
-        <span className="work-kind">{project.kind}</span>
+        <span className="work-meta">
+          <span className="work-kind">{project.kind}</span>
+          <time className="work-published">{project.published}</time>
+        </span>
         <span className="work-title">{project.title}</span>
         <span className="work-facts">
           <span className="work-fact">
