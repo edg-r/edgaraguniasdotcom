@@ -532,10 +532,13 @@ dialog::backdrop { background: rgba(8, 10, 14, 0.64); }
 .noscript { position: fixed; left: 16px; right: 16px; bottom: 16px; margin: 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 
 /* ---------------------------------------------------------------- medium widths */
-@media (max-width: 1180px) and (min-width: 861px) {
-  .toolbar { flex-wrap: wrap; }
-  .filters { flex-wrap: wrap; }
-  .view-tools { margin-left: auto; }
+/* An open panel narrows the toolbar without changing the window, so these steps
+   follow the toolbar's own width: the search button gives up space first, and
+   the row wraps only when that is not enough. Controls never overlap. */
+@media (min-width: 861px) {
+  .toolbar { container: toolbar / inline-size; flex-wrap: wrap; }
+  .toolbar > *, .filters > *, .header-years > * { flex: none; }
+  #timeline-all { white-space: nowrap; }
 }
 
 /* ---------------------------------------------------------------- phones and small tablets */
@@ -930,3 +933,20 @@ body.context-view #panel .panel-head:has(.company-lockup) .text-btn { margin-bot
   .palette-row > :first-child { grid-row: 1 / span 2; }
 }
 @media (prefers-reduced-motion: reduce) { .palette[open] { animation: none; } }
+
+/* Desktop toolbar steps; see "medium widths". The year range joins the toolbar at 1100px. */
+@container toolbar (max-width: 1010px) {
+  .search-text { display: none; }
+  .search-short { display: inline; }
+}
+@container toolbar (max-width: 1270px) {
+  .toolbar:has(.header-years) .search-text { display: none; }
+  .toolbar:has(.header-years) .search-short { display: inline; }
+}
+@container toolbar (max-width: 1080px) {
+  .toolbar:has(.header-years) :is(.search-short, .search-pill .keycap) { display: none; }
+  .toolbar:has(.header-years) .search-pill { width: 34px; padding: 0; justify-content: center; }
+}
+@container toolbar (max-width: 970px) {
+  .toolbar:has(.header-years) #sector { width: 120px; }
+}
