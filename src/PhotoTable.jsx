@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { createPhotoTable } from './photoTableMotion.js';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import './photo-table.css';
 
-// Bottom of the pile first; this is also the order the prints drop in.
+// Bottom of the pile first; this is also the order the prints fall in.
 // `wide` and `tall` place each print's center for landscape and portrait
 // screens: percent across the table, percent down it, and degrees of turn.
 const prints = [
@@ -137,11 +136,23 @@ export function PhotoTable() {
   const [heldId, setHeldId] = useState(null);
   const held = prints.find((print) => print.id === heldId);
 
-  useLayoutEffect(() => {
-    const motion = createPhotoTable(panelRef.current, prints, setHeldId);
-    motionRef.current = motion;
-    return motion.dispose;
-  }, []);
+  // The drawing and motion code arrives with the thumbnails. Without it the
+  // prints still lie on the table as plain pictures.
+  useEffect(() => {
+    if (!near) return undefined;
+    let gone = false;
+    import('./photoTableMotion.js').then(
+      ({ createPhotoTable }) => {
+        if (gone) return;
+        motionRef.current = createPhotoTable(panelRef.current, prints, setHeldId);
+      },
+      () => panelRef.current?.classList.add('is-plain'),
+    );
+    return () => {
+      gone = true;
+      motionRef.current?.dispose();
+    };
+  }, [near]);
 
   return (
     <section
@@ -168,6 +179,7 @@ export function PhotoTable() {
         </a>
       </div>
 
+      <canvas className="table-canvas" aria-hidden="true" />
       <ul className="photo-table" aria-label="Photographs on a table">
         {prints.map((print) => (
           <li
@@ -193,7 +205,6 @@ export function PhotoTable() {
             >
               <span className="print-photo">
                 <img
-                  loading="lazy"
                   src={near ? `/images/gallery/${print.id}-thumb.webp` : undefined}
                   alt=""
                   width={print.portrait ? 862 : 1100}
@@ -214,7 +225,7 @@ export function PhotoTable() {
         <button
           className="pill-link table-put-back"
           type="button"
-          onClick={() => motionRef.current.putBack()}
+          onClick={() => motionRef.current?.putBack()}
         >
           Put back
         </button>

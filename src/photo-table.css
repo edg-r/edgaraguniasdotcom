@@ -28,12 +28,48 @@
   content: '';
 }
 
-/* While a print is up, it may leave the section on its way to the middle of
-   the screen. */
-.photography-panel.is-lifted {
+/* While a print is up or still falling, it may be outside the section: on its
+   way to the middle of the screen, or coming in over the top edge of it. */
+.photography-panel.is-lifted,
+.photography-panel.is-raining {
   z-index: 10;
   overflow-x: clip;
   overflow-y: visible;
+}
+
+/* The prints are drawn here. The buttons in the list above it stay clear and
+   follow them, for focus, names, and the pointer. */
+.table-canvas {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: none;
+  pointer-events: none;
+}
+
+/* Nothing shows before the motion code takes over, or fails to arrive. */
+.photography-panel:not(.is-ready, .is-plain) .print {
+  opacity: 0;
+}
+
+.is-gl .table-canvas {
+  display: block;
+}
+
+.is-gl .print-photo,
+.is-gl .print-shadow {
+  visibility: hidden !important;
+}
+
+.is-gl .print-card {
+  background: none;
+  box-shadow: none;
+}
+
+/* Clear buttons must not make the page longer while prints fall. */
+.is-raining .photo-table {
+  overflow: clip;
 }
 
 .photography-intro {

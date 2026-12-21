@@ -1,0 +1,351 @@
+// Draws the photo table in one WebGL canvas. It knows nothing about motion: it
+// is handed bent sheets, bottom of the pile first, and paints them in order,
+// each one's shadow falling on everything already drawn. Because the pile order
+// decides what covers what, sheets can press together without flickering or
+// cutting through each other; depth only sorts a sheet against itself.
+
+
+
+const MAX_PIXELS = 9e6;
+
+const VIEW = `
+uniform vec2 uCanvas;   // canvas size, CSS px
+uniform vec2 uOrigin;   // where the table's corner is in the canvas
+uniform vec3 uEye;      // the point under the eye, and its height
+uniform vec2 uSlice;    // this sheet's own slice of the depth range
+vec4 view(vec3 at) {
+  float w = max(0.05, (uEye.z - at.z) / uEye.z);
+  vec2 center = (uOrigin + uEye.xy) / uCanvas * 2.0 - 1.0;
+  vec2 from = (at.xy - uEye.xy) / uCanvas * 2.0;
+  float depth = uSlice.x - uSlice.y * clamp(at.z / uEye.z, -0.9, 0.9);
+  vec2 clip = center * w + from;
+  return vec4(clip.x, -clip.y, depth * w, w);
+}`;
+
+const SHEET_VERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aAt;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec2 aCell;
+uniform vec2 uHalf;
+${VIEW}
+out vec3 vNormal;
+out vec2 vPaper;
+void main() {
+  vNormal = aNormal;
+  vPaper = aCell * uHalf;
+  gl_Position = view(aAt);
+}`;
+
+// Flat paper is shown exactly as the file has it. Only paper that faces away
+// from the viewer picks up light or shade, so the photographs keep their color.
+const SHEET_FRAG = `#version 300 es
+precision highp float;
+in vec3 vNormal;
+in vec2 vPaper;
+uniform vec2 uHalf;
+uniform vec2 uCrop;
+uniform float uLength;
+uniform float uSharp;
+uniform sampler2D uThumb;
+uniform sampler2D uFull;
+out vec4 color;
+const vec3 LIGHT = normalize(vec3(-0.27, -0.42, 1.0));
+const vec3 SHINE = normalize(vec3(-0.2, -0.3, 1.0));
+void main() {
+  vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+  vec2 edge = uHalf - abs(vPaper);
+  float rim = min(edge.x, edge.y) * uLength;
+  float across = dot(vPaper / (2.0 * uHalf), vec2(0.55, 0.83)) + 0.5;
+  vec3 paper = mix(vec3(0.973, 0.969, 0.953), vec3(0.922, 0.914, 0.89), across);
+
+  vec2 photo = uHalf - 0.027;
+  vec2 uv = vPaper / (2.0 * photo) * uCrop + 0.5;
+  vec3 picture = texture(uThumb, uv, -0.6).rgb;
+  if (uSharp > 0.0) picture = mix(picture, texture(uFull, uv, -0.6).rgb, uSharp);
+  vec2 inner = photo - abs(vPaper);
+  vec2 soft = max(fwidth(vPaper), vec2(1e-5));
+  vec2 within = clamp(inner / soft + 0.5, 0.0, 1.0);
+  vec3 base = gl_FrontFacing ? mix(paper, picture, within.x * within.y) : paper * 0.93;
+
+  float light = max(0.0, dot(n, LIGHT)) / LIGHT.z;
+  light = light > 1.0 ? 1.0 + (light - 1.0) * 0.55 : pow(max(light, 0.12), 0.95);
+  float bent = 1.0 - n.z;
+  float gloss = pow(max(0.0, dot(n, SHINE)), 70.0) * smoothstep(0.004, 0.05, bent);
+  base = base * light + gloss * 0.26;
+  base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
+  color = vec4(clamp(base, 0.0, 1.0), 1.0);
+}`;
+
+const SHADOW_VERT = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aAt;
+layout(location=1) in vec3 aPaper;
+${VIEW}
+out vec3 vPaper;
+void main() {
+  vPaper = aPaper;
+  // The slide levels off with height, or a steep sheet's shadow folds over itself.
+  float gap = 170.0 * (1.0 - exp(-aPaper.z / 170.0));
+  gl_Position = view(aAt + vec3(gap * vec2(0.4, 0.66), 0.0));
+}`;
+
+// The blur widens with the gap under the paper, so a curled edge throws a soft
+// far shadow that tightens to a crisp line where the paper meets the table.
+const SHADOW_FRAG = `#version 300 es
+precision highp float;
+in vec3 vPaper;
+uniform vec2 uHalf;
+uniform float uLength;
+uniform float uStrength;
+uniform vec2 uTurn;
+out vec4 color;
+float span(float x, float h, float blur) {
+  vec2 t = tanh(clamp(1.7 * vec2(x + h, x - h) / blur, -9.0, 9.0)); // large inputs overflow on some GPUs
+  return 0.5 * (t.x - t.y);
+}
+float cover(vec2 shift, float blur) {
+  shift = vec2(shift.x * uTurn.x + shift.y * uTurn.y, shift.y * uTurn.x - shift.x * uTurn.y);
+  vec2 p = vPaper.xy * uLength - shift;
+  vec2 h = uHalf * uLength;
+  return span(p.x, h.x, blur) * span(p.y, h.y, blur);
+}
+void main() {
+  float gap = max(0.0, vPaper.z);
+  float near = 0.5 * cover(vec2(0.3, 1.0), 1.8 + min(gap, 140.0) * 0.42) / (1.0 + gap * 0.05);
+  float mid = 0.42 * cover(vec2(1.0, 3.0), 8.0 + min(gap, 140.0) * 0.5) / (1.0 + gap * 0.006);
+  float far = 0.26 * cover(vec2(2.0, 7.0), 21.0 + min(gap, 140.0) * 0.55) / (1.0 + gap * 0.006);
+  float a = 1.0 - (1.0 - near) * (1.0 - mid) * (1.0 - far);
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  color = vec4(0.0, 0.0, 0.0, clamp(a * uStrength + grain / 255.0, 0.0, 1.0));
+}`;
+
+const FILL_VERT = `#version 300 es
+void main() {
+  vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0;
+  gl_Position = vec4(at, 0.0, 1.0);
+}`;
+
+const FILL_FRAG = `#version 300 es
+precision mediump float;
+uniform float uAlpha;
+out vec4 color;
+void main() { color = vec4(0.0, 0.0, 0.0, uAlpha); }`;
+
+export function createRenderer(canvas, sheets) {
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+  if (!gl || gl.isContextLost()) return null;
+
+  const program = (vertex, fragment) => {
+    const made = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(made, shader);
+    }
+    gl.linkProgram(made);
+    if (!gl.getProgramParameter(made, gl.LINK_STATUS)) return null;
+    const at = {};
+    const count = gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i += 1) {
+      const { name } = gl.getActiveUniform(made, i);
+      at[name] = gl.getUniformLocation(made, name);
+    }
+    return { made, at };
+  };
+  const sheetProgram = program(SHEET_VERT, SHEET_FRAG);
+  const shadowProgram = program(SHADOW_VERT, SHADOW_FRAG);
+  const fillProgram = program(FILL_VERT, FILL_FRAG);
+  if (!sheetProgram || !shadowProgram || !fillProgram) return null;
+
+  const buffer = (target, data, usage) => {
+    const made = gl.createBuffer();
+    gl.bindBuffer(target, made);
+    gl.bufferData(target, data, usage);
+    return made;
+  };
+  const triangles = ([w, h]) => {
+    const list = [];
+    for (let j = 0; j < h; j += 1) {
+      for (let i = 0; i < w; i += 1) {
+        const a = j * (w + 1) + i;
+        list.push(a, a + w + 1, a + 1, a + 1, a + w + 1, a + w + 2);
+      }
+    }
+    return new Uint16Array(list);
+  };
+  const corners = ([w, h]) => {
+    const list = [];
+    for (let j = 0; j <= h; j += 1) {
+      for (let i = 0; i <= w; i += 1) list.push((i / w) * 2 - 1, (j / h) * 2 - 1);
+    }
+    return new Float32Array(list);
+  };
+
+  const attribute = (index, size, stride, offset) => {
+    gl.enableVertexAttribArray(index);
+    gl.vertexAttribPointer(index, size, gl.FLOAT, false, stride, offset);
+  };
+  const parts = sheets.map((sheet) => {
+    const part = { sheet, sharp: 0, thumb: null, full: null };
+    part.mesh = gl.createVertexArray();
+    gl.bindVertexArray(part.mesh);
+    part.meshData = buffer(gl.ARRAY_BUFFER, sheet.mesh, gl.DYNAMIC_DRAW);
+    attribute(0, 3, 24, 0);
+    attribute(1, 3, 24, 12);
+    buffer(gl.ARRAY_BUFFER, corners(sheet.cells), gl.STATIC_DRAW);
+    attribute(2, 2, 8, 0);
+    const meshIndex = triangles(sheet.cells);
+    buffer(gl.ELEMENT_ARRAY_BUFFER, meshIndex, gl.STATIC_DRAW);
+    part.meshCount = meshIndex.length;
+
+    part.shadow = gl.createVertexArray();
+    gl.bindVertexArray(part.shadow);
+    part.shadowData = buffer(gl.ARRAY_BUFFER, sheet.shadow, gl.DYNAMIC_DRAW);
+    attribute(0, 3, 24, 0);
+    attribute(1, 3, 24, 12);
+    const shadowIndex = triangles(sheet.shadowCells);
+    buffer(gl.ELEMENT_ARRAY_BUFFER, shadowIndex, gl.STATIC_DRAW);
+    part.shadowCount = shadowIndex.length;
+    return part;
+  });
+  const empty = gl.createVertexArray();
+
+  const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
+  const upload = (image) => {
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    return texture;
+  };
+  const blank = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, blank);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([207, 205, 199]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthFunc(gl.LEQUAL);
+  gl.clearColor(0, 0, 0, 0);
+
+  let width = 0;
+  let height = 0;
+
+  return {
+    // Returns true when the canvas changed, and so was cleared.
+    resize(w, h) {
+      const ratio = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(MAX_PIXELS / (w * h)));
+      const pw = Math.round(w * ratio);
+      const ph = Math.round(h * ratio);
+      width = w;
+      height = h;
+      if (canvas.width === pw && canvas.height === ph) return false;
+      canvas.width = pw;
+      canvas.height = ph;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      return true;
+    },
+
+    setThumb(index, image) {
+      const part = parts[index];
+      if (part.thumb) return;
+      part.thumb = upload(image);
+      // Fill the picture area the way `object-fit: cover` would.
+      const { halfW, halfH } = part.sheet;
+      const room = (halfW - 0.027) / (halfH - 0.027);
+      const shape = (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
+      part.crop = shape > room ? [room / shape, 1] : [1, shape / room];
+    },
+
+    setFull(index, image) {
+      const part = parts[index];
+      if (part.full) gl.deleteTexture(part.full);
+      part.full = image ? upload(image) : null;
+    },
+
+    // layers: [{ index, shadow, sharp, changed }], bottom first. Everything
+    // from `dimFrom` on is drawn over a black veil.
+    draw({ origin, eye, layers, dim, dimFrom }) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.depthMask(true);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const slices = layers.length + 1;
+
+      const frame = ({ made, at }, depth) => {
+        gl.useProgram(made);
+        gl.uniform2f(at.uCanvas, width, height);
+        gl.uniform2f(at.uOrigin, origin[0], origin[1]);
+        gl.uniform3f(at.uEye, eye[0], eye[1], eye[2]);
+        gl.uniform2f(at.uSlice, depth, 0.98 / slices);
+      };
+
+      const veil = () => {
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(fillProgram.made);
+        gl.uniform1f(fillProgram.at.uAlpha, dim);
+        gl.bindVertexArray(empty);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+
+      layers.forEach((layer, n) => {
+        const part = parts[layer.index];
+        const { sheet } = part;
+        if (n === dimFrom && dim > 0) veil();
+        const depth = 1 - ((n + 1) / slices) * 2;
+
+        if (layer.shadow > 0.003) {
+          gl.disable(gl.DEPTH_TEST);
+          frame(shadowProgram, depth);
+          const { at } = shadowProgram;
+          gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
+          gl.uniform1f(at.uLength, layer.length);
+          gl.uniform1f(at.uStrength, layer.shadow);
+          gl.uniform2f(at.uTurn, Math.cos(layer.turn), Math.sin(layer.turn));
+          gl.bindVertexArray(part.shadow);
+          if (layer.changed) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
+          }
+          gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
+        }
+
+        gl.enable(gl.DEPTH_TEST);
+        frame(sheetProgram, depth);
+        const { at } = sheetProgram;
+        gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
+        gl.uniform2f(at.uCrop, ...(part.crop ?? [1, 1]));
+        gl.uniform1f(at.uLength, layer.length);
+        gl.uniform1f(at.uSharp, part.full ? layer.sharp : 0);
+        gl.uniform1i(at.uThumb, 0);
+        gl.uniform1i(at.uFull, 1);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, part.full ?? blank);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, part.thumb ?? blank);
+        gl.bindVertexArray(part.mesh);
+        if (layer.changed) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.mesh);
+        }
+        gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
+      });
+      if (dim > 0 && dimFrom >= layers.length) veil();
+    },
+
+    clear() {
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    },
+
+    dispose() {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
