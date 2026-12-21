@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import './photo-table.css';
 // Edgar arranges the photographs himself: `npm run arrange` writes this file.
 // `prints` runs from the bottom of the pile up, which is also the order they
@@ -30,6 +30,14 @@ function useNear(ref) {
   }, []);
   return near;
 }
+
+// The bottom of the pile falls first, so on a slow connection its pictures come
+// first. Portrait screens have their own pile.
+const FIRST = 12;
+const fallsFirst = ({ prints, tallPile }) => {
+  const tall = tallPile && window.matchMedia('(max-aspect-ratio: 1/1)').matches;
+  return new Set((tall ? tallPile : prints.map((print) => print.id)).slice(0, FIRST));
+};
 
 // "Click" for a mouse, "tap" for a finger, without knowing which at build time.
 function Press({ capital }) {
@@ -72,6 +80,7 @@ export function PhotoTable({ layout = siteLayout }) {
   const panelRef = useRef(null);
   const motionRef = useRef(null);
   const near = useNear(panelRef);
+  const first = useMemo(() => near && fallsFirst(layout), [near, layout]);
   const [heldId, setHeldId] = useState(null);
   const held = prints.find((print) => print.id === heldId);
 
@@ -128,6 +137,7 @@ export function PhotoTable({ layout = siteLayout }) {
             >
               <span className="print-photo">
                 <img
+                  fetchPriority={first ? (first.has(print.id) ? 'high' : 'low') : undefined}
                   src={near ? `/images/gallery/${print.id}-thumb.webp` : undefined}
                   alt=""
                   width={print.portrait ? 862 : 1100}

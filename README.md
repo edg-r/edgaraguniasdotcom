@@ -73,6 +73,7 @@ src/
 arrange/           Arrange mode, a local tool that is never published
 public/images/     Optimized user-supplied photography and visual references
 source-images/     Full-resolution originals; scripts/optimize-images.sh encodes them into public/images/
+  gallery/         Originals for the photo table; arrange mode encodes these
 .github/workflows/ GitHub Pages deployment workflow
 ```
 

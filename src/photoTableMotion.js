@@ -38,6 +38,7 @@ const DROP_ALL = 2.3; // and most between the first and the last, however many t
 const START_WITH = 12; // pictures to have before the first print drops
 const PATIENCE = 2.5; // seconds to wait for one late picture before going past it
 const REACH = 2; // how many prints up the pile a raised one can lift
+const RISE = 0.13; // seconds a print takes to come through to the top of the pile
 const GLIDE = 8; // how quickly a released print stops, per second
 const SKID = 14; // and one that has just dropped onto the table
 const WEIGHT = 45; // how hard a raised side falls, radians per second squared
@@ -104,6 +105,8 @@ export function createPhotoTable(panel, layout, onHeld) {
     // Coming out from under others: `pins` are the prints lying on it.
     emerging: false,
     pins: new Set(),
+    rise: null, // coming through the prints it had slid beneath
+    from: null,
     pulled: 0,
     tug: 0,
     headX: 0,
@@ -246,39 +249,40 @@ export function createPhotoTable(panel, layout, onHeld) {
     stack();
   };
 
-  // The prints lying on `print`, and on those, however deep. They stay above it
-  // until it has slid clear; it comes out over everything else on the table, but
-  // never over a print that is in the hand or in the air.
+  // The prints lying on `print` when it was taken, and on those, however deep,
+  // stay above it until it has slid clear of the first ones or gone more than
+  // its own length. It then comes out over everything on the table, but never
+  // over a print that is in the hand or in the air. In a deep pile it is under
+  // other prints again by then, so it blends through them instead of jumping.
   const climb = (print) => {
     const from = pile.indexOf(print);
     const above = pile.slice(from + 1);
     for (const pin of print.pins) {
       if (!lies(pin) || !overlaps(print, pin, size.print)) print.pins.delete(pin);
     }
+    if (Math.hypot(print.now.x - print.from.x, print.now.y - print.from.y) > size.print * 1.1) print.pins.clear();
     const kept = [];
     if (print.pins.size) {
       for (const other of above) {
         if (!lies(other)) continue;
-        const touches = overlaps(print, other, size.print);
-        if (!print.pins.has(other) && !kept.some((k) => overlaps(k, other, size.print))) continue;
-        kept.push(other);
-        if (touches) print.pins.add(other);
+        if (print.pins.has(other) || kept.some((k) => overlaps(k, other, size.print))) kept.push(other);
       }
     }
     const freed = above.filter((other) => lies(other) && !kept.includes(other));
     if (freed.length) {
       const over = above.filter((other) => !freed.includes(other));
+      const under = freed.find((other) => overlaps(print, other, size.print));
+      if (under && !print.rise) print.rise = { under, t: 0 };
       pile.splice(from, pile.length, ...freed, print, ...over);
       stack();
     }
     if (!kept.length) print.emerging = false;
-    return !kept.length;
   };
 
   // Only one print comes out at a time. Any other stays in the layer it reached.
   const leaveOthers = (print) => {
     for (const other of prints) {
-      if (other === print || !other.emerging) continue;
+      if (other === print || (!other.emerging && other.mode !== 'pull')) continue;
       if (other.mode === 'pull') other.mode = 'table';
       other.emerging = false;
       other.pins.clear();
@@ -289,6 +293,7 @@ export function createPhotoTable(panel, layout, onHeld) {
   const loosen = (print) => {
     leaveOthers(print);
     print.pins.clear();
+    print.from = { x: print.now.x, y: print.now.y };
     print.pulled = print.tug = print.headX = print.headY = 0;
     if (paper() && print.now.p < 0.02) {
       const above = pile.slice(pile.indexOf(print) + 1);
@@ -303,9 +308,11 @@ export function createPhotoTable(panel, layout, onHeld) {
     return print.emerging;
   };
 
-  // The shortest way out from under everything on top, staying on the table.
+  // The shortest way out from under everything on top, staying on the table and
+  // ending beneath as few other prints as possible.
   const wayOut = (print) => {
     const pins = [...print.pins];
+    const others = pile.slice(pile.indexOf(print) + 1).filter((other) => lies(other) && !print.pins.has(other));
     let best = null;
     for (let i = 0; i < 32; i += 1) {
       const angle = (i / 32) * Math.PI * 2;
@@ -320,7 +327,8 @@ export function createPhotoTable(panel, layout, onHeld) {
       const endY = print.now.y + y * far;
       const outside =
         Math.max(0, -endX, endX - size.w) + Math.max(0, size.print * 0.2 - endY, endY - size.h);
-      const cost = far + outside * 2.5;
+      const under = others.filter((other) => overlaps(print, other, size.print, 4, x * far, y * far)).length;
+      const cost = far + outside * 2.5 + under * size.print * 0.05;
       if (!best || cost < best.cost) best = { x, y, far, cost };
     }
     return best;
@@ -1188,7 +1196,7 @@ export function createPhotoTable(panel, layout, onHeld) {
   };
 
   const isStill = (print) => {
-    if (print.mode === 'drag' || print.mode === 'pull' || print.fall) return false;
+    if (print.mode === 'drag' || print.mode === 'pull' || print.fall || print.rise) return false;
     const { now, speed, sheet } = print;
     for (const key in speed) {
       const tiny = key === 'p' || key === 'l' ? 0.004 : 0.4;
@@ -1307,18 +1315,25 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (!renderer) return;
     const low = [];
     const high = [];
-    for (const print of pile) {
-      if (print.waiting) continue;
+    const sheet = (print, solid) => {
       const { now } = print;
-      (now.p > 0.015 ? high : low).push({
+      const layer = {
         index: print.index,
         length: visualLength(print),
         turn: radians(now.r),
-        shadow: 1 - clamp(now.p * 1.15, 0, 1),
+        shadow: (1 - clamp(now.p * 1.15, 0, 1)) * solid,
         sharp: print.sharp,
+        solid,
         changed: print.dirty,
-      });
+      };
       print.dirty = false;
+      return layer;
+    };
+    const rising = prints.filter((print) => print.rise);
+    for (const print of pile) {
+      if (print.waiting) continue;
+      for (const other of rising) if (other.rise.under === print) low.push(sheet(other, 1));
+      (print.now.p > 0.015 ? high : low).push(sheet(print, print.rise ? print.rise.t : 1));
     }
     renderer.draw({
       origin: [size.left - window.scrollX, size.top - size.panelTop - view.top],
@@ -1406,20 +1421,20 @@ export function createPhotoTable(panel, layout, onHeld) {
       if (print.fall) drop(print, elapsed);
       else for (let i = 0; i < steps; i += 1) step(print, elapsed / steps);
 
+      if (print.rise) {
+        print.rise.t += elapsed / RISE;
+        if (print.rise.t >= 1) print.rise = null;
+      }
       if (print.emerging) {
-        const clear = climb(print);
-        if (print.mode === 'pull') {
-          print.pull.since += elapsed;
-          if (clear || print.pull.since > 1.6) {
-            if (!clear) {
-              print.emerging = false;
-              print.pins.clear();
-              raise(print);
-            }
-            print.mode = print.pull.after;
-            print.landing = print.mode === 'table';
-          }
-        }
+        const pulling = print.mode === 'pull';
+        if (pulling) print.pull.since += elapsed;
+        if (pulling && print.pull.since > 0.9) print.pins.clear();
+        climb(print);
+      }
+      // On top and solid again before it leaves the table.
+      if (print.mode === 'pull' && !print.emerging && !print.rise) {
+        print.mode = print.pull.after;
+        print.landing = print.mode === 'table';
       }
       if (print === held && print.fullImage?.ready) {
         if (!print.fullImage.shown && print.now.p > 0.985) sharpen(print);
@@ -1512,6 +1527,7 @@ export function createPhotoTable(panel, layout, onHeld) {
     panel.classList.remove('is-gl', 'is-raining');
     for (const print of prints) {
       print.emerging = false;
+      print.rise = null;
       print.pins.clear();
       print.gripAt = null;
       if (print.mode === 'pull') {

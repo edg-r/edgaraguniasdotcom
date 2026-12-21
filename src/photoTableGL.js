@@ -49,6 +49,7 @@ uniform vec2 uHalf;
 uniform vec2 uCrop;
 uniform float uLength;
 uniform float uSharp;
+uniform float uSolid;
 uniform sampler2D uThumb;
 uniform sampler2D uFull;
 out vec4 color;
@@ -78,7 +79,7 @@ void main() {
   base *= shade;
   base += (1.0 - base) * (base * extra + gloss * 0.15);
   base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
-  color = vec4(clamp(base, 0.0, 1.0), 1.0);
+  color = vec4(clamp(base, 0.0, 1.0), 1.0) * uSolid;
 }`;
 
 const SHADOW_VERT = `#version 300 es
@@ -275,7 +276,8 @@ export function createRenderer(canvas, sheets) {
       part.full = image ? upload(image) : null;
     },
 
-    // layers: [{ index, shadow, sharp, changed }], bottom first. Everything
+    // layers: [{ index, shadow, sharp, solid, changed }], bottom first; `solid`
+    // below 1 lets what is under a sheet show through. Everything
     // from `dimFrom` on is drawn over a black veil.
     draw({ origin, eye, layers, dim, dimFrom }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -328,6 +330,7 @@ export function createRenderer(canvas, sheets) {
         gl.uniform2f(at.uCrop, ...(part.crop ?? [1, 1]));
         gl.uniform1f(at.uLength, layer.length);
         gl.uniform1f(at.uSharp, part.full ? layer.sharp : 0);
+        gl.uniform1f(at.uSolid, layer.solid ?? 1);
         gl.uniform1i(at.uThumb, 0);
         gl.uniform1i(at.uFull, 1);
         gl.activeTexture(gl.TEXTURE1);

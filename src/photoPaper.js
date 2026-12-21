@@ -263,11 +263,18 @@ export function meshContains(sheet, x, y, project) {
 // Flat footprints ----------------------------------------------------------
 
 const toLocal = (print, length, x, y, out) => {
-  const a = (-print.now.r * Math.PI) / 180;
-  const dx = (x - print.now.x) / length;
-  const dy = (y - print.now.y) / length;
-  out[0] = dx * Math.cos(a) - dy * Math.sin(a);
-  out[1] = dx * Math.sin(a) + dy * Math.cos(a);
+  // Asked for thousands of points a frame, at one angle.
+  const { sheet, now } = print;
+  if (sheet.localTurn !== now.r) {
+    const a = (-now.r * Math.PI) / 180;
+    sheet.localTurn = now.r;
+    sheet.localC = Math.cos(a);
+    sheet.localS = Math.sin(a);
+  }
+  const dx = (x - now.x) / length;
+  const dy = (y - now.y) / length;
+  out[0] = dx * sheet.localC - dy * sheet.localS;
+  out[1] = dx * sheet.localS + dy * sheet.localC;
   return out;
 };
 
@@ -309,8 +316,10 @@ export function heightAt(print, length, unit, x, y) {
     const i = f | 0;
     z += sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * (f - i);
   }
-  const rad = Math.PI / 180;
-  z += v * Math.sin(now.rx * rad) - u * Math.sin(now.ry * rad);
+  if (now.rx || now.ry) {
+    const rad = Math.PI / 180;
+    z += v * Math.sin(now.rx * rad) - u * Math.sin(now.ry * rad);
+  }
   return Math.max(0, z * length + now.l * unit);
 }
 
