@@ -748,6 +748,132 @@ nav a:hover {
   }
 }
 
+.work-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 100svh;
+  --page-inset: clamp(1.5rem, 4vw, 4rem);
+  padding: clamp(3rem, 9vh, 6rem) var(--page-inset);
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  background: #000;
+  color: #f5f1e8;
+  scroll-margin-top: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: normal;
+}
+
+.work-inner {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+}
+
+.work-inner h2 {
+  margin: 0 0 clamp(1.5rem, 5vh, 3.5rem);
+  color: #fff;
+  font-size: clamp(24.5px, 2.2vw, 40px);
+  font-weight: 400;
+  letter-spacing: -0.075em;
+  line-height: 1;
+}
+
+.work-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 2.5vw, 2rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  height: 100%;
+  min-height: clamp(15rem, 38vh, 22rem);
+  padding: clamp(1.25rem, 2.4vw, 2rem);
+  border: 1px solid rgb(255 255 255 / 16%);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.work-card:hover,
+.work-card:focus-visible {
+  border-color: rgb(255 255 255 / 48%);
+  background-color: rgb(255 255 255 / 4%);
+}
+
+.work-card:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.work-kind {
+  color: rgb(245 241 232 / 60%);
+  font-size: 0.85rem;
+  letter-spacing: 0.01em;
+}
+
+.work-title {
+  max-width: 18ch;
+  color: #fff;
+  font-size: clamp(1.6rem, 2.9vw, 2.6rem);
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+
+.work-summary {
+  max-width: 34rem;
+  margin-top: auto;
+  padding-right: 2.5rem;
+  color: rgb(245 241 232 / 78%);
+  font-size: clamp(0.95rem, 1.1vw, 1.05rem);
+  line-height: 1.5;
+}
+
+.work-open {
+  position: absolute;
+  right: clamp(1.25rem, 2.4vw, 2rem);
+  bottom: clamp(1.25rem, 2.4vw, 2rem);
+  color: rgb(245 241 232 / 70%);
+  font-size: 1.25rem;
+  transition: transform 180ms ease, color 180ms ease;
+}
+
+.work-card:hover .work-open,
+.work-card:focus-visible .work-open {
+  color: #fff;
+  transform: translateX(3px);
+}
+
+@media (max-width: 760px) {
+  .work-panel {
+    align-items: flex-start;
+  }
+
+  .work-list {
+    grid-template-columns: 1fr;
+  }
+
+  .work-card {
+    min-height: 0;
+  }
+
+  .work-summary {
+    margin-top: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-card,
+  .work-open {
+    transition: none;
+  }
+}
+
 .photography-panel {
   position: relative;
   display: flex;

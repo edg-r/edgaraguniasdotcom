@@ -3,7 +3,28 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
   { href: '#career', label: 'Career', className: 'nav-secondary' },
+  { href: '#work', label: 'Work', className: 'nav-secondary' },
   { href: '#photography', label: 'Photography', className: 'nav-secondary' },
+];
+
+// Add a project here and it appears in the Work section.
+const workProjects = [
+  {
+    title: 'Japanese Investment in the U.S.',
+    kind: 'Interactive map',
+    summary:
+      'A state-by-state map of Japanese corporate investment: 67 records across 46 firm groups, $41.04 billion documented across 40 states and Washington, D.C.',
+    href: 'https://edg-r.github.io/japan-us-investment-map/',
+    external: true,
+  },
+  {
+    title: 'Pumping the Desert: Groundwater Irrigation in Morocco',
+    kind: 'Geographic Information Systems (GIS) analysis',
+    summary:
+      'An analysis of 408,615 one-kilometer cells across 69 provinces that shows where global irrigation data goes blind and how arid cropland changed in southeastern Morocco.',
+    href: '/morocco-groundwater/',
+    external: false,
+  },
 ];
 
 const aboutCopy = [
@@ -1052,6 +1073,30 @@ export function App() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="work-panel" id="work" aria-labelledby="work-heading">
+        <div className="work-inner">
+          <h2 id="work-heading">Work</h2>
+          <ul className="work-list">
+            {workProjects.map((project) => (
+              <li key={project.href}>
+                <a
+                  className="work-card"
+                  href={project.href}
+                  {...(project.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+                >
+                  <span className="work-kind">{project.kind}</span>
+                  <span className="work-title">{project.title}</span>
+                  <span className="work-summary">{project.summary}</span>
+                  <span className="work-open" aria-hidden="true">
+                    {project.external ? '↗' : '→'}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
