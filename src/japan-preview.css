@@ -254,6 +254,7 @@
 
 .jp-hud-meta {
   color: rgb(245 241 232 / 82%);
+  white-space: nowrap;
 }
 
 .jp-hud-deal {
