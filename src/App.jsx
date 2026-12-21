@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
@@ -34,12 +34,12 @@ function WorkPreview({ id }) {
     return (
       <>
         <img
+          loading="lazy"
           className="work-base"
-          src="/images/work-japan-map.jpg"
+          src="/images/work-japan-map.webp"
           alt=""
           width="1280"
           height="800"
-          loading="lazy"
           decoding="async"
         />
         <svg
@@ -62,21 +62,21 @@ function WorkPreview({ id }) {
   return (
     <>
       <img
+        loading="lazy"
         className="work-base"
         src="/morocco-groundwater/assets/final/se_lc.jpg"
         alt=""
         width="1440"
         height="1184"
-        loading="lazy"
         decoding="async"
       />
       <img
+        loading="lazy"
         className="work-top"
         src="/morocco-groundwater/assets/final/se_gmia.jpg"
         alt=""
         width="1440"
         height="1184"
-        loading="lazy"
         decoding="async"
       />
       <span className="work-split" aria-hidden="true">
@@ -129,10 +129,10 @@ function useWorkPointer(ref, id) {
       if (!raf && visible) raf = requestAnimationFrame(tick);
     };
     const onMove = (e) => {
-      if (reduce || e.pointerType === 'touch') return;
-      const r = frame.getBoundingClientRect();
+      if (!visible || reduce || e.pointerType === 'touch') return;
+      const r = bounds.read();
       target.mx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-      target.my = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      target.my = Math.min(1, Math.max(0, (e.pageY - r.top) / r.height));
       if (id === 'morocco') target.reveal = target.mx;
       kick();
     };
@@ -143,13 +143,20 @@ function useWorkPointer(ref, id) {
       kick();
     };
     apply();
+    const bounds = pointerBox(frame);
     const stop = observeOnScreen(frame, (on) => {
       visible = on;
+      frame.classList.toggle('is-on-screen', on);
       if (on) kick();
+      else {
+        cancelAnimationFrame(raf);
+        raf = last = 0;
+      }
     });
     frame.addEventListener('pointermove', onMove);
     frame.addEventListener('pointerleave', onLeave);
     return () => {
+      bounds.dispose();
       stop?.();
       cancelAnimationFrame(raf);
       frame.removeEventListener('pointermove', onMove);
@@ -158,11 +165,30 @@ function useWorkPointer(ref, id) {
   }, [ref, id]);
 }
 
+const prefetched = new Set();
+
+function prefetchProject({ href, id }) {
+  if (prefetched.has(href) || navigator.connection?.saveData) return;
+  prefetched.add(href);
+  // Morocco embeds its styles and script in the document.
+  for (const asset of id === 'japan' ? ['', ...__JAPAN_ASSETS__] : ['']) {
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = href + asset;
+    document.head.append(link);
+  }
+}
+
 function WorkCard({ project }) {
   const frameRef = useRef(null);
   useWorkPointer(frameRef, project.id);
   return (
-    <a className="work-card" href={project.href}>
+    <a
+      className="work-card"
+      href={project.href}
+      onPointerEnter={() => prefetchProject(project)}
+      onFocus={() => prefetchProject(project)}
+    >
       <span className={`work-frame work-frame-${project.id}`} ref={frameRef}>
         <WorkPreview id={project.id} />
       </span>
@@ -307,11 +333,13 @@ function StoryImage({ name, className, alt, fetchPriority }) {
     <picture>
       <source media="(max-width: 600px)" srcSet={`/images/${name}-1920.webp`} />
       <img
+        loading={fetchPriority === 'high' ? 'eager' : 'lazy'}
         className={className}
         src={`/images/${name}-1600.webp`}
         srcSet={`/images/${name}-1600.webp 1600w, /images/${name}-2400.webp 2400w`}
         sizes="(max-aspect-ratio: 3/2) 151vh, 100vw"
         alt={alt}
+        decoding={fetchPriority === 'high' ? 'auto' : 'async'}
         fetchPriority={fetchPriority}
       />
     </picture>
@@ -369,7 +397,31 @@ function getPhotoFlightTransform(sourceRect, targetRect, origin, depth) {
   }px, ${depth}px) ${origin.orientation} scale3d(${scaleX}, ${scaleY}, 1)`;
 }
 
-// Pointer-driven effects only need to run while their element is on screen.
+// Cache the card's resting box. Account for normal document scrolling in
+// page coordinates, and keep the sticky photo deck in viewport coordinates.
+function pointerBox(element, sticky = false) {
+  let box;
+  const invalidate = () => { box = null; };
+  window.addEventListener('resize', invalidate);
+  if (sticky) element.addEventListener('transitionend', invalidate);
+  const observer = window.ResizeObserver && new ResizeObserver(invalidate);
+  observer?.observe(element);
+  return {
+    read() {
+      if (!box) {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        box = { left, top: top + (sticky ? 0 : window.scrollY), width, height };
+      }
+      return box;
+    },
+    dispose() {
+      observer?.disconnect();
+      window.removeEventListener('resize', invalidate);
+      if (sticky) element.removeEventListener('transitionend', invalidate);
+    },
+  };
+}
+
 function observeOnScreen(element, onChange) {
   if (!('IntersectionObserver' in window)) {
     onChange(true);
@@ -382,7 +434,7 @@ function observeOnScreen(element, onChange) {
 }
 
 // The scroll position is written straight to the story element's custom
-// properties once per frame. React state only changes when the story crosses
+// properties once per frame. Component state only changes when the story crosses
 // a threshold, so scrolling never re-renders the page.
 function useAboutProgress(storyRef, motion) {
   const [isCopyInteractive, setIsCopyInteractive] = useState(false);
@@ -404,12 +456,17 @@ function useAboutProgress(storyRef, motion) {
       }
     };
 
+    let previousProgress;
+    let previousMotion;
     const update = () => {
       frame = 0;
       const { nameFontSize, nameScaleEnd, aboutFontSize, aboutLabelWidth, scaleEnd } =
         motionRef.current;
       const distance = Math.max(window.innerHeight, 1);
       const progress = Math.min(1, Math.max(0, window.scrollY / distance));
+      if (progress === previousProgress && previousMotion === motionRef.current) return;
+      previousProgress = progress;
+      previousMotion = motionRef.current;
       const copyProgress = Math.min(1, Math.max(0, (progress - 0.38) / 0.62));
 
       setProperty('--about-progress', String(progress));
@@ -439,12 +496,6 @@ function useAboutProgress(storyRef, motion) {
     update();
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', update);
-
-    // Decode both full-bleed photographs up front so the About image is ready
-    // before the first scroll pushes it into view.
-    story.querySelectorAll('.story-image').forEach((image) => {
-      image.decode?.().catch(() => {});
-    });
 
     return () => {
       updateRef.current = null;
@@ -584,11 +635,10 @@ function useAboutLinkMotion() {
     };
 
     measure();
-    const frame = window.requestAnimationFrame(measure);
+
     window.addEventListener('resize', measure);
 
     return () => {
-      window.cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
     };
   }, []);
@@ -629,8 +679,13 @@ function usePhotoDeckTilt() {
     let tiltX = 0;
     let tiltY = 0;
     let isOnScreen = false;
+    const bounds = pointerBox(deck, true);
     const stopObserving = observeOnScreen(deck, (visible) => {
       isOnScreen = visible;
+      if (!visible) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+      }
     });
 
     const applyTilt = () => {
@@ -640,12 +695,12 @@ function usePhotoDeckTilt() {
     };
 
     const scheduleTilt = () => {
-      if (!frame) frame = window.requestAnimationFrame(applyTilt);
+      if (isOnScreen && !frame) frame = window.requestAnimationFrame(applyTilt);
     };
 
     const handlePointerMove = (event) => {
       if (!isOnScreen) return;
-      const rect = deck.getBoundingClientRect();
+      const rect = bounds.read();
       const x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2 || 1);
       const y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2 || 1);
       tiltX = Math.max(-11, Math.min(11, x * 11));
@@ -665,6 +720,7 @@ function usePhotoDeckTilt() {
     window.addEventListener('pointerleave', resetTilt);
 
     return () => {
+      bounds.dispose();
       stopObserving();
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -695,10 +751,7 @@ function useResumeTilt() {
     let targetRotateX = 0;
     let targetRotateY = 0;
     let isOnScreen = false;
-    const stopObserving = observeOnScreen(resume, (visible) => {
-      isOnScreen = visible;
-    });
-
+    const bounds = pointerBox(resume);
     // Ease toward the pointer by elapsed time rather than by frame count, so
     // the card settles at the same pace on 60Hz and 120Hz displays. The time
     // constant matches the original 14%-per-frame easing at 60Hz.
@@ -723,14 +776,24 @@ function useResumeTilt() {
     };
 
     const scheduleTilt = () => {
-      if (!frame) frame = window.requestAnimationFrame(applyTilt);
+      if (isOnScreen && !frame) frame = window.requestAnimationFrame(applyTilt);
     };
+
+    const stopObserving = observeOnScreen(resume, (visible) => {
+      isOnScreen = visible;
+      if (!visible) {
+        window.cancelAnimationFrame(frame);
+        frame = lastFrameTime = 0;
+      } else {
+        scheduleTilt();
+      }
+    });
 
     const handlePointerMove = (event) => {
       if (!isOnScreen) return;
-      const rect = resume.getBoundingClientRect();
+      const rect = bounds.read();
       const x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2 || 1);
-      const y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2 || 1);
+      const y = (event.pageY - (rect.top + rect.height / 2)) / (rect.height / 2 || 1);
       targetRotateX = Math.max(-7, Math.min(7, y * -7));
       targetRotateY = Math.max(-9, Math.min(9, x * 9));
       scheduleTilt();
@@ -750,6 +813,7 @@ function useResumeTilt() {
     window.addEventListener('blur', resetTilt);
 
     return () => {
+      bounds.dispose();
       stopObserving();
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -793,8 +857,12 @@ function useGalleryWall() {
     const wall = wallRef.current;
     if (!wall) return undefined;
 
+    let maxScroll;
+    const measureWall = () => {
+      maxScroll = wall.scrollWidth - wall.clientWidth;
+      updateEdges();
+    };
     const updateEdges = () => {
-      const maxScroll = wall.scrollWidth - wall.clientWidth;
       const atStart = wall.scrollLeft <= 2;
       const atEnd = wall.scrollLeft >= maxScroll - 2;
       setEdges((current) =>
@@ -856,6 +924,13 @@ function useGalleryWall() {
     let isOnScreen = false;
     const stopObserving = observeOnScreen(wall, (visible) => {
       isOnScreen = visible;
+      if (!visible) {
+        handlePointerUp();
+        window.cancelAnimationFrame(panFrame);
+        panFrame = 0;
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+      }
     });
 
     const applyTilt = () => {
@@ -874,14 +949,14 @@ function useGalleryWall() {
       if (!frame) frame = window.requestAnimationFrame(applyTilt);
     };
 
-    updateEdges();
+    measureWall();
     wall.addEventListener('scroll', updateEdges, { passive: true });
     wall.addEventListener('pointerdown', handlePointerDown);
     wall.addEventListener('click', handleClickCapture, true);
     window.addEventListener('pointermove', handleTiltMove, { passive: true });
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
-    window.addEventListener('resize', updateEdges);
+    window.addEventListener('resize', measureWall);
 
     return () => {
       stopObserving();
@@ -893,7 +968,7 @@ function useGalleryWall() {
       window.removeEventListener('pointermove', handleTiltMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
-      window.removeEventListener('resize', updateEdges);
+      window.removeEventListener('resize', measureWall);
     };
   }, []);
 
@@ -909,7 +984,46 @@ function useGalleryWall() {
   return { wallRef, edges, step, isNear };
 }
 
+// Native lazy loading alone fetches the invisible deck and resume at the top.
+// Start the deck on the first scroll and Career a viewport before it appears.
+function useStoryAssets() {
+  const [loaded, setLoaded] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [careerNear, setCareerNear] = useState(false);
+  useLayoutEffect(() => {
+    // Give the hero the connection first, unless the visitor already scrolled.
+    const finish = () => setLoaded(true);
+    if (document.readyState === 'complete') finish();
+    else window.addEventListener('load', finish, { once: true });
+    const start = () => {
+      if (window.scrollY <= 0) return;
+      setStarted(true);
+      window.removeEventListener('scroll', start);
+    };
+    window.addEventListener('scroll', start, { passive: true });
+    start();
+    let observer;
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        setCareerNear(true);
+        observer.disconnect();
+      }, { rootMargin: Math.round(window.innerHeight * 0.85) + 'px 0px' });
+      observer.observe(document.getElementById('career'));
+    } else {
+      setCareerNear(true);
+    }
+    return () => {
+      window.removeEventListener('scroll', start);
+      window.removeEventListener('load', finish);
+      observer?.disconnect();
+    };
+  }, []);
+  return { started, careerNear, showPortrait: started || loaded };
+}
+
 export function App() {
+  const { started, careerNear, showPortrait } = useStoryAssets();
   const storyRef = useRef(null);
   const aboutLinkMotion = useAboutLinkMotion();
   const { isCopyInteractive, isAboutSettled } = useAboutProgress(storyRef, aboutLinkMotion);
@@ -1072,11 +1186,13 @@ export function App() {
             alt="A film photograph of globes behind a wood-and-glass display case"
             fetchPriority="high"
           />
-          <StoryImage
-            name="about-portrait"
-            className="story-image story-image-about"
-            alt="Edgar Agunias at a graduation ceremony"
-          />
+          {showPortrait && (
+            <StoryImage
+              name="about-portrait"
+              className="story-image story-image-about"
+              alt="Edgar Agunias at a graduation ceremony"
+            />
+          )}
 
           <div
             className={`about-copy${isCopyInteractive ? ' is-interactive' : ''}`}
@@ -1108,7 +1224,8 @@ export function App() {
                   aria-label={`Enlarge ${photo.title}`}
                 >
                   <img
-                    src={photo.src}
+                    loading="lazy"
+                    src={started ? photo.src : undefined}
                     alt={photo.alt}
                     width={photo.width}
                     height={photo.height}
@@ -1161,6 +1278,7 @@ export function App() {
               <div className="photo-lightbox-visual" ref={lightboxVisualRef}>
                 <img
                   className="photo-lightbox-image"
+                  decoding="async"
                   src={
                     selectedPhoto.isGallery && fullSizeReadySrc !== selectedPhoto.src
                       ? selectedPhoto.thumb
@@ -1187,7 +1305,7 @@ export function App() {
         <span className="about-anchor" id="about" aria-hidden="true" />
       </div>
 
-      <section className="career-panel" id="career">
+      <section className={careerNear ? 'career-panel is-near' : 'career-panel'} id="career">
         <div className="career-inner">
           <div className="career-layout">
             <div className="career-resume-column">
@@ -1201,11 +1319,11 @@ export function App() {
                 aria-label="Open Edgar Agunias resume PDF"
               >
                 <img
-                  src="/images/edgar-resume-2027.svg"
+                  loading="lazy"
+                  src={careerNear ? '/images/edgar-resume-2027.svg' : undefined}
                   alt="Edgar Agunias resume"
                   width={612}
                   height={792}
-                  loading="lazy"
                   decoding="async"
                 />
               </a>
@@ -1299,6 +1417,7 @@ export function App() {
                     aria-label={`View full screen: ${photo.alt}`}
                   >
                     <img
+                      loading="lazy"
                       src={isWallNear ? photo.thumb : undefined}
                       alt={photo.alt}
                       width={photo.width}

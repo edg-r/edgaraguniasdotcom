@@ -17,7 +17,7 @@ The Career section shows the resume as a pointer-responsive card that opens the 
 
 ## Tech stack
 
-- React 19
+- Preact 11
 - Vite 6
 - Plain CSS for layout, typography, motion, and responsive behavior
 - GitHub Pages deployment for the public frontend
@@ -44,7 +44,7 @@ The repository includes the checks used by the GitHub Pages build:
 npm run build
 ```
 
-The GitHub Pages workflow publishes `dist/client`.
+The production build renders the page to HTML so the hero can paint before JavaScript loads. Preact then attaches the interactions to that markup. The GitHub Pages workflow publishes only `dist/client`. The build-time renderer stays in `dist/server`.
 
 ## Project structure
 
@@ -52,7 +52,7 @@ The GitHub Pages workflow publishes `dist/client`.
 src/
   App.jsx          Scroll story and page composition
   styles.css       Typography, layout, responsive rules, and transitions
-  main.jsx         React entry point
+  main.jsx         Preact entry point
 public/images/     Optimized user-supplied photography and visual references
 source-images/     Full-resolution originals; scripts/optimize-images.sh encodes them into public/images/
 .github/workflows/ GitHub Pages deployment workflow

@@ -582,6 +582,10 @@ nav a:hover {
   }
 }
 
+.career-panel.is-near {
+  --career-photo: url('/images/career-building.webp');
+}
+
 .career-panel {
   position: relative;
   isolation: isolate;
@@ -594,7 +598,7 @@ nav a:hover {
   background-color: #08090b;
   background-image:
     linear-gradient(90deg, rgb(0 0 0 / 24%), rgb(0 0 0 / 5%) 58%, rgb(0 0 0 / 22%)),
-    url('/images/career-building.webp');
+    var(--career-photo, none);
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
@@ -844,6 +848,11 @@ nav a:hover {
   filter: drop-shadow(0 0 1.5px rgb(255 190 90 / 90%));
   transform: translate3d(calc((var(--mx) - 0.5) * 5%), calc((var(--my) - 0.5) * 5%), 0);
   animation: work-arc-glow 4.2s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+.work-frame.is-on-screen .work-arcs {
+  animation-play-state: running;
 }
 
 .work-arcs circle {

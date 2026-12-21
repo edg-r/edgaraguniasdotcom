@@ -23,3 +23,5 @@ encode career-building.jpg career-building.webp 1545 72
 # About photo cards: one file each.
 encode about-family.jpg about-family.webp 1800
 encode about-father-and-children.jpg about-father-and-children.webp 671
+
+cwebp -quiet -q 88 -m 6 -sharp_yuv source-images/work-japan-map.jpg -o public/images/work-japan-map.webp
