@@ -10,22 +10,177 @@ const navItems = [
 // Add a project here and it appears in the Work section.
 const workProjects = [
   {
+    id: 'japan',
     title: 'Japanese Investment in the U.S.',
     kind: 'Interactive map',
-    summary:
-      'A state-by-state map of Japanese corporate investment: 343 documented events, $331.8 billion across 41 states, 2014 to 2026.',
+    gap: 'The U.S. Bureau of Economic Analysis (BEA) does not publish state-by-state Japanese Foreign Direct Investment (FDI) positions.',
+    project:
+      'Built an open-source dataset of 343 documented investment events ($331.8 billion across 41 states, 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
-    external: false,
   },
   {
+    id: 'morocco',
     title: 'Pumping the Desert: Groundwater Irrigation in Morocco',
     kind: 'Geographic Information Systems (GIS) analysis',
-    summary:
-      'An analysis of 408,615 one-kilometer cells across 69 provinces that shows where global irrigation data goes blind and how arid cropland changed in southeastern Morocco.',
+    gap: "Global irrigation maps like the Next-Generation Global Map of Irrigated Areas (GMIA-NEXT) leave southeastern Morocco's arid oasis belt almost completely blank (0% valid pixels in Tata, 0.067% in Zagora).",
+    project:
+      'Combined 2,213 km of mapped canals and 10-meter satellite land cover across 408,531 one-kilometer cells and 69 provinces to map off-waterway irrigation and track arid Zagora cropland growth from 2021 to 2024.',
     href: '/morocco-groundwater/',
-    external: false,
   },
 ];
+
+function WorkPreview({ id }) {
+  if (id === 'japan') {
+    return (
+      <>
+        <img
+          className="work-base"
+          src="/images/work-japan-map.jpg"
+          alt=""
+          width="1280"
+          height="800"
+          loading="lazy"
+          decoding="async"
+        />
+        <svg
+          className="work-arcs"
+          viewBox="0 0 160 100"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+        >
+          <path d="M6 30 Q 52 -6 98 40" />
+          <path d="M4 44 Q 56 6 112 52" />
+          <path d="M10 58 Q 60 18 128 62" />
+          <circle cx="98" cy="40" r="1.6" />
+          <circle cx="112" cy="52" r="1.6" />
+          <circle cx="128" cy="62" r="1.6" />
+        </svg>
+        <span className="work-badge">$331.8B · 343 events · 41 states</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <img
+        className="work-base"
+        src="/morocco-groundwater/assets/final/se_lc.jpg"
+        alt=""
+        width="1440"
+        height="1184"
+        loading="lazy"
+        decoding="async"
+      />
+      <img
+        className="work-top"
+        src="/morocco-groundwater/assets/final/se_gmia.jpg"
+        alt=""
+        width="1440"
+        height="1184"
+        loading="lazy"
+        decoding="async"
+      />
+      <span className="work-split" aria-hidden="true">
+        <span className="work-split-line" />
+      </span>
+      <span className="work-tag work-tag-left">GMIA-NEXT 2023/24</span>
+      <span className="work-tag work-tag-right">10m Satellite 2024</span>
+    </>
+  );
+}
+
+// Pointer position goes straight to CSS custom properties in rAF, eased by
+// elapsed time. Touch input and reduced motion keep the static default.
+function useWorkPointer(ref, id) {
+  useEffect(() => {
+    const frame = ref.current;
+    if (!frame) return undefined;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const target = { mx: 0.5, my: 0.5, reveal: 0.52 };
+    const now = { ...target };
+    let raf = 0;
+    let last = 0;
+    let visible = false;
+
+    const apply = () => {
+      frame.style.setProperty('--mx', now.mx.toFixed(4));
+      frame.style.setProperty('--my', now.my.toFixed(4));
+      frame.style.setProperty('--reveal', now.reveal.toFixed(4));
+    };
+    const tick = (t) => {
+      const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016);
+      last = t;
+      const k = 1 - Math.exp(-dt * 14);
+      let moving = false;
+      for (const key of ['mx', 'my', 'reveal']) {
+        const d = target[key] - now[key];
+        if (Math.abs(d) > 0.0005) {
+          now[key] += d * k;
+          moving = true;
+        } else now[key] = target[key];
+      }
+      apply();
+      if (moving && visible) raf = requestAnimationFrame(tick);
+      else {
+        raf = 0;
+        last = 0;
+      }
+    };
+    const kick = () => {
+      if (!raf && visible) raf = requestAnimationFrame(tick);
+    };
+    const onMove = (e) => {
+      if (reduce || e.pointerType === 'touch') return;
+      const r = frame.getBoundingClientRect();
+      target.mx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      target.my = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      if (id === 'morocco') target.reveal = target.mx;
+      kick();
+    };
+    const onLeave = () => {
+      target.mx = 0.5;
+      target.my = 0.5;
+      target.reveal = 0.52;
+      kick();
+    };
+    apply();
+    const stop = observeOnScreen(frame, (on) => {
+      visible = on;
+      if (on) kick();
+    });
+    frame.addEventListener('pointermove', onMove);
+    frame.addEventListener('pointerleave', onLeave);
+    return () => {
+      stop?.();
+      cancelAnimationFrame(raf);
+      frame.removeEventListener('pointermove', onMove);
+      frame.removeEventListener('pointerleave', onLeave);
+    };
+  }, [ref, id]);
+}
+
+function WorkCard({ project }) {
+  const frameRef = useRef(null);
+  useWorkPointer(frameRef, project.id);
+  return (
+    <a className="work-card" href={project.href}>
+      <span className={`work-frame work-frame-${project.id}`} ref={frameRef}>
+        <WorkPreview id={project.id} />
+      </span>
+      <span className="work-body">
+        <span className="work-kind">{project.kind}</span>
+        <span className="work-title">{project.title}</span>
+        <span className="work-facts">
+          <span className="work-fact">
+            <span className="work-label">Research Gap:</span> {project.gap}
+          </span>
+          <span className="work-fact">
+            <span className="work-label">Project:</span> {project.project}
+          </span>
+        </span>
+      </span>
+    </a>
+  );
+}
 
 const aboutCopy = [
   'As thankful son of a career US Navy Veteran and Migration Policy Analyst, I have lived more of my life outside of the US, than inside. Which I know, has given me a unique perspective on my place and more importantly the United States’ place in geopolitics. Growing up in Italy, Thailand, the Philippines, and the Netherlands I have attended international schools with just about every possible, nationality, ethnicity, religious background, and socioeconomic status.',
@@ -1082,18 +1237,7 @@ export function App() {
           <ul className="work-list">
             {workProjects.map((project) => (
               <li key={project.href}>
-                <a
-                  className="work-card"
-                  href={project.href}
-                  {...(project.external ? { target: '_blank', rel: 'noreferrer' } : {})}
-                >
-                  <span className="work-kind">{project.kind}</span>
-                  <span className="work-title">{project.title}</span>
-                  <span className="work-summary">{project.summary}</span>
-                  <span className="work-open" aria-hidden="true">
-                    {project.external ? '↗' : '→'}
-                  </span>
-                </a>
+                <WorkCard project={project} />
               </li>
             ))}
           </ul>
