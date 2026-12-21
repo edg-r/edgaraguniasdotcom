@@ -15,7 +15,7 @@ const workProjects = [
     title: 'Japanese Investment in the U.S.',
     kind: 'Empirical dataset & geospatial analysis',
     published: 'Published Nov 5, 2026',
-    gap: "Neither the U.S. Bureau of Economic Analysis (BEA) nor Japan's Ministry of Finance (MOF) and Bank of Japan (BOJ) publish state-by-state Japanese Foreign Direct Investment (FDI) positions.",
+    gap: "Neither the U.S. Bureau of Economic Analysis (BEA) nor Japan's Ministry of Finance (MOF) and Bank of Japan (BOJ) publish Japanese Foreign Direct Investment (FDI) positions by U.S. state. BEA reports state-level employment and gross property, plant, and equipment for Japanese-owned affiliates, but these aggregates do not identify individual investments, their announced values, or their timing.",
     project:
       'Built an open-source dataset of 352 documented investment events ($331.8 billion across 43 states and Washington, D.C., 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
@@ -25,9 +25,9 @@ const workProjects = [
     title: 'Desert Power: Climate Adaptation and Water Scarcity in Morocco',
     kind: 'Geographic Information Systems (GIS) analysis',
     published: 'Published Dec 10, 2026',
-    gap: "Global irrigation maps like the Next-Generation Global Map of Irrigated Areas (GMIA-NEXT) leave southeastern Morocco's arid oasis belt almost completely blank (0% valid pixels in Tata, 0.067% in Zagora).",
+    gap: "The global irrigation map I tested is nearly blank over Morocco's southeastern desert oases, the same region where watermelon farming boomed.",
     project:
-      'Combined 2,213 km of mapped canals and 10-meter satellite land cover across 408,531 one-kilometer cells and 69 provinces to map off-waterway irrigation and track arid Zagora cropland growth from 2021 to 2024.',
+      'Used satellite imagery and maps of rivers and canals to find farmland more than 5 km from surface water, a likely sign of groundwater pumping. In the desert province of Zagora, cropland grew from 125 to 217 square kilometers between 2021 and 2024, even after a 2022 cap on watermelon farming.',
     href: '/morocco-groundwater/',
   },
 ];
@@ -60,7 +60,7 @@ function WorkPreview({ id }) {
         <span className="work-split-line" />
       </span>
       <span className="work-tag work-tag-left">10m Satellite 2024</span>
-      <span className="work-tag work-tag-right">GMIA-NEXT 2023/24</span>
+      <span className="work-tag work-tag-right">Global map 2023/24</span>
     </>
   );
 }
