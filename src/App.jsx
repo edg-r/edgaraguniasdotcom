@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { JapanWorkPreview } from './JapanWorkPreview.jsx';
+import { PhotoTable } from './PhotoTable.jsx';
 import { WorkMosaic } from './WorkMosaic.jsx';
 import { TIDEPOOL_TOTAL, TidepoolWorkPreview } from './TidepoolWorkPreview.jsx';
 
@@ -209,83 +210,6 @@ const aboutPhotos = [
   },
 ];
 
-// Hung in this order down three rows, column by column. A portrait takes two
-// rows, so each column is three landscapes or one portrait and one landscape.
-// The last print, a portrait, hangs alone and centered to close the wall.
-const galleryWall = [
-  {
-    id: 'img-0527',
-    size: 'landscape',
-    alt: 'A lone rider on horseback crossing a field of yellow wildflowers in front of dark trees',
-  },
-  {
-    id: 'img-0245',
-    size: 'portrait',
-    alt: 'A blurred black-and-white photograph of a couple kissing in a crowd at night',
-  },
-  {
-    id: 'img-3320',
-    size: 'landscape',
-    alt: 'The sun setting behind silhouetted buildings under a web of tram wires',
-  },
-  {
-    id: 'img-9576',
-    size: 'landscape',
-    alt: 'White confetti falling over a crowd, seen from above',
-  },
-  {
-    id: 'img-4896',
-    size: 'landscape',
-    alt: 'Sunlight and shadow across a corrugated awning beneath a row of windows',
-  },
-  {
-    id: 'img-5182',
-    size: 'portrait',
-    alt: 'A windmill beside a canal under a clear pale sky',
-  },
-  {
-    id: 'img-5760',
-    size: 'landscape',
-    alt: 'A black-and-white photograph of a crenellated stone castle wall',
-  },
-  {
-    id: 'img-8009',
-    size: 'landscape',
-    alt: 'A black-and-white photograph of an ornate carved stone pavilion roof seen from below',
-  },
-  {
-    id: 'img-6555',
-    size: 'landscape',
-    alt: 'A person holding pink cotton candy in front of their face',
-  },
-  {
-    id: 'img-4901',
-    size: 'landscape',
-    alt: 'A red-and-white traffic mirror on a brick wall reflecting a sunlit street',
-  },
-  {
-    id: 'img-5790',
-    size: 'landscape',
-    alt: 'A suspension bridge across a river at dusk, with two people sitting on the dark shore',
-  },
-  {
-    id: 'img-6028',
-    size: 'landscape',
-    alt: 'A traveler walking past a yellow airport sign for the baggage hall and arrivals, with a light leak on the left of the frame',
-  },
-  {
-    id: 'img-6038',
-    size: 'landscape',
-    alt: 'A man on a moving walkway holding a folded newspaper behind his back',
-  },
-  {
-    id: 'img-6036',
-    size: 'portrait',
-    alt: 'A person walking through an airport hall carrying a jacket and a bag',
-    row: '1 / -1',
-  },
-];
-
 // The story photographs fill the viewport with `object-fit: cover`, so on a
 // screen narrower than the 3:2 frame the picture is sized by height instead.
 // Phones take one fixed file; the preload in index.html mirrors these rules.
@@ -305,18 +229,6 @@ function StoryImage({ name, className, alt, fetchPriority }) {
       />
     </picture>
   );
-}
-
-function getGalleryPhoto(frame) {
-  const isPortrait = frame.size === 'portrait';
-  return {
-    ...frame,
-    src: `/images/gallery/${frame.id}.webp`,
-    thumb: `/images/gallery/${frame.id}-thumb.webp`,
-    width: isPortrait ? 2 : 3,
-    height: isPortrait ? 3 : 2,
-    isGallery: true,
-  };
 }
 
 function getCardOrientation(element) {
@@ -790,165 +702,6 @@ function useResumeTilt() {
   return resumeRef;
 }
 
-function useGalleryWall() {
-  const wallRef = useRef(null);
-  const [edges, setEdges] = useState({ atStart: true, atEnd: false });
-  const [isNear, setIsNear] = useState(false);
-
-  // The prints are three screens down, so their files wait until the wall is
-  // within a screen and a half. That keeps them out of the first page load
-  // while still landing before the wall scrolls into view.
-  useEffect(() => {
-    const wall = wallRef.current;
-    if (!wall) return undefined;
-    if (!('IntersectionObserver' in window)) {
-      setIsNear(true);
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setIsNear(true);
-        observer.disconnect();
-      },
-      { rootMargin: '150% 0px' },
-    );
-    observer.observe(wall);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const wall = wallRef.current;
-    if (!wall) return undefined;
-
-    let maxScroll;
-    const measureWall = () => {
-      maxScroll = wall.scrollWidth - wall.clientWidth;
-      updateEdges();
-    };
-    const updateEdges = () => {
-      const atStart = wall.scrollLeft <= 2;
-      const atEnd = wall.scrollLeft >= maxScroll - 2;
-      setEdges((current) =>
-        current.atStart === atStart && current.atEnd === atEnd ? current : { atStart, atEnd },
-      );
-    };
-
-    // Mouse users drag the wall sideways; touch and trackpads use the native
-    // horizontal scroll. A drag must not also open the frame under the pointer.
-    let drag = null;
-    let suppressClick = false;
-
-    const handlePointerDown = (event) => {
-      if (event.pointerType !== 'mouse' || event.button !== 0) return;
-      drag = { x: event.clientX, scrollLeft: wall.scrollLeft, moved: false };
-    };
-
-    let panFrame = 0;
-    let panTarget = 0;
-
-    const applyPan = () => {
-      panFrame = 0;
-      wall.scrollLeft = panTarget;
-    };
-
-    const handlePointerMove = (event) => {
-      if (!drag) return;
-      const dx = event.clientX - drag.x;
-      if (!drag.moved && Math.abs(dx) < 6) return;
-      if (!drag.moved) wall.classList.add('is-dragging');
-      drag.moved = true;
-      panTarget = drag.scrollLeft - dx;
-      if (!panFrame) panFrame = window.requestAnimationFrame(applyPan);
-    };
-
-    const handlePointerUp = () => {
-      if (!drag) return;
-      suppressClick = drag.moved;
-      drag = null;
-      wall.classList.remove('is-dragging');
-      if (suppressClick) window.setTimeout(() => { suppressClick = false; }, 0);
-    };
-
-    const handleClickCapture = (event) => {
-      if (!suppressClick) return;
-      suppressClick = false;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-
-    const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
-    const prefersReducedMotion = window.matchMedia?.(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    const canTilt = hasFinePointer && !prefersReducedMotion;
-    let frame = 0;
-    let tiltX = 0;
-    let tiltY = 0;
-    let isOnScreen = false;
-    const stopObserving = observeOnScreen(wall, (visible) => {
-      isOnScreen = visible;
-      if (!visible) {
-        handlePointerUp();
-        window.cancelAnimationFrame(panFrame);
-        panFrame = 0;
-        window.cancelAnimationFrame(frame);
-        frame = 0;
-      }
-    });
-
-    const applyTilt = () => {
-      frame = 0;
-      wall.style.setProperty('--wall-tilt-x', `${tiltX}deg`);
-      wall.style.setProperty('--wall-tilt-y', `${tiltY}deg`);
-    };
-
-    const handleTiltMove = (event) => {
-      handlePointerMove(event);
-      if (!canTilt || !isOnScreen) return;
-      const x = event.clientX / Math.max(window.innerWidth, 1) - 0.5;
-      const y = event.clientY / Math.max(window.innerHeight, 1) - 0.5;
-      tiltX = y * -2.4;
-      tiltY = x * 4;
-      if (!frame) frame = window.requestAnimationFrame(applyTilt);
-    };
-
-    measureWall();
-    wall.addEventListener('scroll', updateEdges, { passive: true });
-    wall.addEventListener('pointerdown', handlePointerDown);
-    wall.addEventListener('click', handleClickCapture, true);
-    window.addEventListener('pointermove', handleTiltMove, { passive: true });
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    window.addEventListener('resize', measureWall);
-
-    return () => {
-      stopObserving();
-      if (panFrame) window.cancelAnimationFrame(panFrame);
-      if (frame) window.cancelAnimationFrame(frame);
-      wall.removeEventListener('scroll', updateEdges);
-      wall.removeEventListener('pointerdown', handlePointerDown);
-      wall.removeEventListener('click', handleClickCapture, true);
-      window.removeEventListener('pointermove', handleTiltMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-      window.removeEventListener('resize', measureWall);
-    };
-  }, []);
-
-  const step = useCallback((direction) => {
-    const wall = wallRef.current;
-    if (!wall) return;
-    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      ? 'auto'
-      : 'smooth';
-    wall.scrollBy({ left: direction * wall.clientWidth * 0.7, behavior });
-  }, []);
-
-  return { wallRef, edges, step, isNear };
-}
-
 // Native lazy loading alone fetches the invisible deck and resume at the top.
 // Start the deck on the first scroll and Career a viewport before it appears.
 function useStoryAssets() {
@@ -995,16 +748,9 @@ export function App() {
   const photoReveal = useAboutPhotoReveal(isAboutSettled);
   const photoDeckRef = usePhotoDeckTilt();
   const resumeCardRef = useResumeTilt();
-  const {
-    wallRef,
-    edges: wallEdges,
-    step: stepWall,
-    isNear: isWallNear,
-  } = useGalleryWall();
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [isLightboxClosing, setIsLightboxClosing] = useState(false);
   const [photoOrigin, setPhotoOrigin] = useState(null);
-  const [fullSizeReadySrc, setFullSizeReadySrc] = useState(null);
   const lightboxPanelRef = useRef(null);
   const lightboxVisualRef = useRef(null);
   const lightboxAnimationRef = useRef(null);
@@ -1095,7 +841,7 @@ export function App() {
   }, [isLightboxClosing, photoOrigin, selectedPhoto]);
 
   const openPhoto = (photo, event) => {
-    const card = event.currentTarget.closest('.about-photo-card, .gallery-frame');
+    const card = event.currentTarget.closest('.about-photo-card');
     const sourceRect = card?.getBoundingClientRect();
 
     setPhotoOrigin(
@@ -1113,16 +859,6 @@ export function App() {
     );
     setIsLightboxClosing(false);
     setSelectedPhoto(photo);
-
-    // A print leaves the wall showing the copy that is already on screen, so
-    // the flight never waits on the network; the full-size file replaces it
-    // in the same box once it has decoded.
-    if (photo.isGallery) {
-      const fullSize = new Image();
-      const markReady = () => setFullSizeReadySrc(photo.src);
-      fullSize.src = photo.src;
-      fullSize.decode().then(markReady, markReady);
-    }
   };
 
   return (
@@ -1230,9 +966,7 @@ export function App() {
 
         {selectedPhoto ? (
           <div
-            className={`photo-lightbox${selectedPhoto.isGallery ? ' is-gallery' : ''}${
-              isLightboxClosing ? ' is-closing' : ''
-            }`}
+            className={`photo-lightbox${isLightboxClosing ? ' is-closing' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-label={selectedPhoto.title || selectedPhoto.alt}
@@ -1244,17 +978,8 @@ export function App() {
                 <img
                   className="photo-lightbox-image"
                   decoding="async"
-                  src={
-                    selectedPhoto.isGallery && fullSizeReadySrc !== selectedPhoto.src
-                      ? selectedPhoto.thumb
-                      : selectedPhoto.src
-                  }
+                  src={selectedPhoto.src}
                   alt={selectedPhoto.alt}
-                  style={
-                    selectedPhoto.isGallery
-                      ? { '--photo-ratio': selectedPhoto.width / selectedPhoto.height }
-                      : undefined
-                  }
                 />
               </div>
               {selectedPhoto.location || selectedPhoto.description ? (
@@ -1320,77 +1045,7 @@ export function App() {
         </div>
       </section>
 
-      <section className="photography-panel" id="photography">
-        <div className="photography-intro">
-          <h2>Photography</h2>
-          <div className="photography-controls">
-            <button
-              className="wall-step"
-              type="button"
-              onClick={() => stepWall(-1)}
-              disabled={wallEdges.atStart}
-              aria-label="Move left along the wall"
-            >
-              ←
-            </button>
-            <button
-              className="wall-step"
-              type="button"
-              onClick={() => stepWall(1)}
-              disabled={wallEdges.atEnd}
-              aria-label="Move right along the wall"
-            >
-              →
-            </button>
-            <a
-              className="pill-link"
-              href="https://www.instagram.com/edgaragunias/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open @edgaragunias on Instagram"
-            >
-              @edgaragunias ↗
-            </a>
-          </div>
-        </div>
-
-        <div className="gallery-wall-stage">
-          <div className="gallery-wall" ref={wallRef} tabIndex={0} aria-label="Gallery wall">
-            <ul className="gallery-wall-track">
-              {galleryWall.map(getGalleryPhoto).map((photo) => (
-                <li
-                  className={`gallery-hook is-${photo.size}`}
-                  key={photo.id}
-                  style={photo.row ? { gridRow: photo.row } : undefined}
-                >
-                  <button
-                    className={`gallery-frame${
-                      selectedPhoto?.src === photo.src ? ' is-modal-source' : ''
-                    }`}
-                    type="button"
-                    onClick={(event) => openPhoto(photo, event)}
-                    onPointerEnter={() => {
-                      new Image().src = photo.src;
-                    }}
-                    aria-label={`View full screen: ${photo.alt}`}
-                  >
-                    <img
-                      loading="lazy"
-                      src={isWallNear ? photo.thumb : undefined}
-                      alt={photo.alt}
-                      width={photo.width}
-                      height={photo.height}
-                      style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
-                      draggable={false}
-                      decoding="async"
-                    />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
+      <PhotoTable />
     </main>
   );
 }
