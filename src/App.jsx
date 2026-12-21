@@ -211,7 +211,7 @@ const aboutPhotos = [
 
 // Hung in this order down three rows, column by column. A portrait takes two
 // rows, so each column is three landscapes or one portrait and one landscape.
-// The last print hangs alone in the middle row to close the wall.
+// The last print, a portrait, hangs alone and centered to close the wall.
 const galleryWall = [
   {
     id: 'img-0527',
@@ -244,44 +244,9 @@ const galleryWall = [
     alt: 'A windmill beside a canal under a clear pale sky',
   },
   {
-    id: 'img-0663',
-    size: 'landscape',
-    alt: 'A black-and-white photograph of a mounted police officer on a white horse above a crowd',
-  },
-  {
-    id: 'img-4465',
-    size: 'landscape',
-    alt: 'A black-and-white photograph of police officers seen from behind in a station hall hung with globe lights',
-  },
-  {
-    id: 'img-6555',
-    size: 'landscape',
-    alt: 'A person holding pink cotton candy in front of their face',
-  },
-  {
     id: 'img-5760',
     size: 'landscape',
     alt: 'A black-and-white photograph of a crenellated stone castle wall',
-  },
-  {
-    id: 'img-6028',
-    size: 'landscape',
-    alt: 'A traveler walking past a yellow airport sign for the baggage hall and arrivals, with a light leak on the left of the frame',
-  },
-  {
-    id: 'img-6036',
-    size: 'portrait',
-    alt: 'A person walking through an airport hall carrying a jacket and a bag',
-  },
-  {
-    id: 'img-6038',
-    size: 'landscape',
-    alt: 'A man on a moving walkway holding a folded newspaper behind his back',
-  },
-  {
-    id: 'img-4901',
-    size: 'landscape',
-    alt: 'A red-and-white traffic mirror on a brick wall reflecting a sunlit street',
   },
   {
     id: 'img-8009',
@@ -289,10 +254,35 @@ const galleryWall = [
     alt: 'A black-and-white photograph of an ornate carved stone pavilion roof seen from below',
   },
   {
+    id: 'img-6555',
+    size: 'landscape',
+    alt: 'A person holding pink cotton candy in front of their face',
+  },
+  {
+    id: 'img-4901',
+    size: 'landscape',
+    alt: 'A red-and-white traffic mirror on a brick wall reflecting a sunlit street',
+  },
+  {
     id: 'img-5790',
     size: 'landscape',
     alt: 'A suspension bridge across a river at dusk, with two people sitting on the dark shore',
-    row: 2,
+  },
+  {
+    id: 'img-6028',
+    size: 'landscape',
+    alt: 'A traveler walking past a yellow airport sign for the baggage hall and arrivals, with a light leak on the left of the frame',
+  },
+  {
+    id: 'img-6038',
+    size: 'landscape',
+    alt: 'A man on a moving walkway holding a folded newspaper behind his back',
+  },
+  {
+    id: 'img-6036',
+    size: 'portrait',
+    alt: 'A person walking through an airport hall carrying a jacket and a bag',
+    row: '1 / -1',
   },
 ];
 
