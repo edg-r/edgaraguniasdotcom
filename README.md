@@ -13,7 +13,7 @@ The opening experience is intentionally minimal: a full-bleed photograph, a smal
 - The existing `About Me` navigation link stays solid while sliding beside the clickable `Edgar Agunias` in the upper-right black space; it grows to the same size and its comma fades in, while the other navigation items fade away.
 - Responsive layout with reduced-motion support and keyboard-visible focus states.
 
-The Career section shows the resume as a pointer-responsive card that opens the PDF, with a download link and a link to LinkedIn. The Photography section is a tabletop where film prints flutter down from above the screen: drag them around, pull one out from under the others and watch them bend, click one to pick it up and turn it in the hand, then put it down somewhere else.
+The Career section shows the resume as a pointer-responsive card that opens the PDF, with a download link and a link to LinkedIn. The Photography section is a tabletop where film prints drop in from above the screen: drag them around, pull one out from under the others and watch them tip up, click one to pick it up and turn it in the hand, then put it down somewhere else.
 
 ## Tech stack
 
@@ -54,7 +54,7 @@ src/
   App.jsx          Scroll story and page composition
   PhotoTable.jsx   Photographs and where they lie on the table
   photoTableMotion.js  Falling, dragging, picking up, turning, and dropping prints
-  photoPaper.js    How a sheet of paper bends and pushes on the sheets above it
+  photoPaper.js    How a stiff print tips up and pushes on the prints above it
   photoTableGL.js  Draws the bent prints with WebGL2
   styles.css       Typography, layout, responsive rules, and transitions
   main.jsx         Preact entry point

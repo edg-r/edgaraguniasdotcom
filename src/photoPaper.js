@@ -1,10 +1,9 @@
 // The shape of one sheet of photo paper, and how sheets push on each other.
 //
-// Paper bends but does not stretch, so a real sheet can only roll along one
-// direction at a time. Each print therefore carries two rolls: a `curl`, where
-// one side or corner peels up from a hinge line, and a `bow`, an even curve
-// across the whole sheet. Both follow the paper's own length, so a lifted
-// corner also draws in, the way it does in the hand.
+// Photo paper is stiff. Lifted on one side, a print tips up almost as a board
+// would, hinged on its far edge, with only a slight, broad bend across it: that
+// is the `tip`. A `bow` is an even curve across the whole sheet, for the little
+// it gives when it is moved fast. Neither stretches the paper.
 //
 // Lengths in this file are shares of the print's long side. Local x runs right
 // and y runs down the upright print; z rises from the table to the viewer.
@@ -13,6 +12,8 @@ export const CARD_RATIO = 0.6867; // short side of the paper over its long side
 export const GRID = [28, 20]; // cells along the long and the short side
 const SHADOW_GRID = [20, 15];
 const CURVE_STEPS = 24;
+const GIVE = 0.75; // share of a tip that is bend; the rest is the sheet leaning
+export const MAX_TIP = 0.42; // steepest a lying print is propped up, in radians
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -26,12 +27,13 @@ export function createSheet(portrait) {
     halfH: h / 2,
     cells,
     shadowCells,
-    // curl: angle at the tip, its speed, direction, and length from hinge to tip
-    curl: 0,
-    curlSpeed: 0,
-    curlX: 1,
-    curlY: 0,
-    reach: 0.6,
+    // tip: angle at the raised side, the direction of that side from the
+    // center, and how fast the two together change, as a vector
+    tip: 0,
+    tipX: 1,
+    tipY: 0,
+    tipVX: 0,
+    tipVY: 0,
     // bow: angle at the edge (up is positive), its speed, and direction
     bow: 0,
     bowSpeed: 0,
@@ -49,20 +51,24 @@ export function createSheet(portrait) {
 // How far the sheet extends from its center in a direction.
 export const extent = (sheet, x, y) => Math.abs(x) * sheet.halfW + Math.abs(y) * sheet.halfH;
 
-// The paper leaves the table gradually and straightens again toward its tip,
-// like a strip lifted by its end.
-const ramp = (t) => t * t * (3 - 2 * t);
+// Slope of a tipped sheet from its hinge (0) to its raised side (1), and the
+// height that adds up to, both for a tip of 1.
+const slope = (t) => 1 - GIVE + GIVE * t * t;
+const climb = (t) => (1 - GIVE) * t + (GIVE * t * t * t) / 3;
 
 // Call once whenever the pose or the bend changes, before using `surface`.
 export function shapeSheet(sheet, now) {
   const { curveX, curveZ, turn } = sheet;
-  const step = sheet.reach / CURVE_STEPS;
+  // Hinged on the edge or corner opposite the raised one. As the tip passes
+  // through flat it can change sides without a jump.
+  sheet.hinge = -extent(sheet, sheet.tipX, sheet.tipY);
+  sheet.span = -2 * sheet.hinge;
+  const step = sheet.span / CURVE_STEPS;
   for (let i = 1; i <= CURVE_STEPS; i += 1) {
-    const angle = sheet.curl * ramp((i - 0.5) / CURVE_STEPS);
+    const angle = sheet.tip * slope((i - 0.5) / CURVE_STEPS);
     curveX[i] = curveX[i - 1] + Math.cos(angle) * step;
     curveZ[i] = curveZ[i - 1] + Math.sin(angle) * step;
   }
-  sheet.hinge = extent(sheet, sheet.curlX, sheet.curlY) - sheet.reach;
   sheet.bowHalf = extent(sheet, sheet.bowX, sheet.bowY);
 
   // The same order as the CSS it mirrors: rotateZ rotateX rotateY.
@@ -96,32 +102,20 @@ export function surface(sheet, u, v) {
   let slopeY = 0;
   let rise = 1;
 
-  if (sheet.curl > 0.0005) {
-    const along = u * sheet.curlX + v * sheet.curlY - sheet.hinge;
-    if (along > 0) {
-      const t = along / sheet.reach;
-      let shift;
-      let angle;
-      if (t < 1) {
-        const f = t * CURVE_STEPS;
-        const i = f | 0;
-        const k = f - i;
-        shift = sheet.curveX[i] + (sheet.curveX[i + 1] - sheet.curveX[i]) * k - along;
-        z = sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * k;
-        angle = sheet.curl * ramp(t);
-      } else {
-        angle = sheet.curl;
-        const over = along - sheet.reach;
-        shift = sheet.curveX[CURVE_STEPS] + over * Math.cos(angle) - along;
-        z = sheet.curveZ[CURVE_STEPS] + over * Math.sin(angle);
-      }
-      x += sheet.curlX * shift;
-      y += sheet.curlY * shift;
-      const s = Math.sin(angle);
-      slopeX = s * sheet.curlX;
-      slopeY = s * sheet.curlY;
-      rise = Math.cos(angle);
-    }
+  if (sheet.tip > 0.0005) {
+    const along = u * sheet.tipX + v * sheet.tipY - sheet.hinge;
+    const t = clamp(along / sheet.span, 0, 1);
+    const i = Math.min(CURVE_STEPS - 1, (t * CURVE_STEPS) | 0);
+    const k = t * CURVE_STEPS - i;
+    const shift = sheet.curveX[i] + (sheet.curveX[i + 1] - sheet.curveX[i]) * k - along;
+    z = sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * k;
+    x += sheet.tipX * shift;
+    y += sheet.tipY * shift;
+    const angle = sheet.tip * slope(t);
+    const s = Math.sin(angle);
+    slopeX = s * sheet.tipX;
+    slopeY = s * sheet.tipY;
+    rise = Math.cos(angle);
   }
 
   if (Math.abs(sheet.bow) > 0.0005) {
@@ -193,7 +187,7 @@ export function buildShadow(sheet, x, y, length, lift, groundAt) {
     for (let i = 0; i <= shadowCells[0]; i += 1) {
       const u = ((i / shadowCells[0]) * 2 - 1) * (halfW + margin);
       const edgeU = clamp(u, -halfW, halfW);
-      // The margin spreads flat from the edge of the paper, however it curls.
+      // The margin spreads flat from the edge of the paper, however it bends.
       const p = surface(sheet, edgeU, edgeV);
       const px = x + (p[0] + (u - edgeU) * c - (v - edgeV) * s) * length;
       const py = y + (p[1] + (u - edgeU) * s + (v - edgeV) * c) * length;
@@ -280,13 +274,11 @@ export function heightAt(print, length, unit, x, y) {
   const [u, v] = local;
   if (Math.abs(u) > sheet.halfW || Math.abs(v) > sheet.halfH) return 0;
   let z = 0;
-  if (sheet.curl > 0.002) {
-    const along = u * sheet.curlX + v * sheet.curlY - sheet.hinge;
-    if (along > 0) {
-      const f = Math.min(0.9999, along / sheet.reach) * CURVE_STEPS;
-      const i = f | 0;
-      z += sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * (f - i);
-    }
+  if (sheet.tip > 0.002) {
+    const along = u * sheet.tipX + v * sheet.tipY - sheet.hinge;
+    const f = clamp(along / sheet.span, 0, 0.9999) * CURVE_STEPS;
+    const i = f | 0;
+    z += sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * (f - i);
   }
   const rad = Math.PI / 180;
   z += v * Math.sin(now.rx * rad) - u * Math.sin(now.ry * rad);
@@ -295,20 +287,20 @@ export function heightAt(print, length, unit, x, y) {
 
 const SAMPLES = [15, 11];
 const points = new Float64Array(SAMPLES[0] * SAMPLES[1] * 3);
+let count = 0;
 
-// What the raised prints below do to the sheet lying on them: which way it has
-// to peel, from where, and how far, so that it clears everything under it.
+// What the raised prints below do to the sheet lying on them: which side of it
+// they push up, and how far it has to tip to lie over them.
 export function contact(print, lowers, length, unit) {
   const { sheet, now } = print;
   const angle = (now.r * Math.PI) / 180;
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const along = sheet.halfW > sheet.halfH ? SAMPLES : [SAMPLES[1], SAMPLES[0]];
-  let count = 0;
   let weight = 0;
   let sumX = 0;
   let sumY = 0;
-  let highest = 0;
+  count = 0;
   for (let j = 0; j < along[1]; j += 1) {
     const v = ((j / (along[1] - 1)) * 2 - 1) * sheet.halfH * 0.98;
     for (let i = 0; i < along[0]; i += 1) {
@@ -325,7 +317,6 @@ export function contact(print, lowers, length, unit) {
       weight += height;
       sumX += u * height;
       sumY += v * height;
-      highest = Math.max(highest, height);
     }
   }
   if (!count) return null;
@@ -333,32 +324,36 @@ export function contact(print, lowers, length, unit) {
   const centerX = sumX / weight;
   const centerY = sumY / weight;
   const offset = Math.hypot(centerX, centerY);
-  const x = offset > 0.001 ? centerX / offset : sheet.curlX;
-  const y = offset > 0.001 ? centerY / offset : sheet.curlY;
+  const x = offset > 0.001 ? centerX / offset : sheet.tipX;
+  const y = offset > 0.001 ? centerY / offset : sheet.tipY;
   const half = extent(sheet, x, y);
-  // Pushed near its middle a sheet has no side to peel: it rides up whole.
+  // Pushed near its middle a sheet has no side to tip toward: it rides up whole.
   const middle = clamp(1 - offset / (half * 0.42), 0, 1);
 
-  let nearest = half;
+  let tip = 0;
   for (let i = 0; i < count; i += 1) {
-    nearest = Math.min(nearest, points[i * 3] * x + points[i * 3 + 1] * y);
-  }
-  const reach = clamp(half - nearest + 0.36, 0.5, half * 2);
-  let curl = 0;
-  for (let i = 0; i < count; i += 1) {
-    const t = (points[i * 3] * x + points[i * 3 + 1] * y - half + reach) / reach;
-    if (t < 0.34) continue;
-    curl = Math.max(curl, points[i * 3 + 2] / (reach * (t * t * t - (t * t * t * t) / 2)));
+    const t = (points[i * 3] * x + points[i * 3 + 1] * y + half) / (2 * half);
+    if (t > 0.3) tip = Math.max(tip, points[i * 3 + 2] / (2 * half * climb(t)));
   }
   return {
     x,
     y,
-    reach,
-    curl: Math.min(1.05, curl) * (1 - middle * 0.75),
+    tip: Math.min(MAX_TIP, tip * 1.05) * (1 - middle),
     middle,
-    highest,
     share: count / (SAMPLES[0] * SAMPLES[1]),
     centerX,
     centerY,
   };
+}
+
+// A board has to clear everything under it. What tipping alone does not clear,
+// after the last `contact`, the whole sheet has to be lifted by.
+export function clearance(sheet, x, y, tip) {
+  const half = extent(sheet, x, y);
+  let lift = 0;
+  for (let i = 0; i < count; i += 1) {
+    const t = clamp((points[i * 3] * x + points[i * 3 + 1] * y + half) / (2 * half), 0, 1);
+    lift = Math.max(lift, points[i * 3 + 2] - 2 * half * climb(t) * tip);
+  }
+  return lift;
 }

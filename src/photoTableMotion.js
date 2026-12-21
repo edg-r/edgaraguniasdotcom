@@ -5,23 +5,25 @@
 // be interrupted from exactly where it is.
 //
 //   table: resting, or sliding to rest at (tx, ty, tr)
-//   fall:  fluttering down from above the screen, before the first landing
+//   fall:  dropping in from above the screen, before the first landing
 //   drag:  hanging from the pointer by the point where it was grabbed
 //   pull:  sliding out from under the prints on top of it, by itself
 //   held:  up at the viewer's face, facing them
 //
-// photoTableGL.js draws the prints as bent sheets. If WebGL is missing or its
-// context is lost, the same values move plain DOM prints instead, without bends.
+// photoTableGL.js draws the prints as stiff sheets. If WebGL is missing or its
+// context is lost, the same values move plain DOM prints instead, always flat.
 
 import {
   buildMesh,
   buildShadow,
   CARD_RATIO,
+  clearance,
   contact,
   createSheet,
   extent,
   footprintContains,
   heightAt,
+  MAX_TIP,
   meshContains,
   overlaps,
   shapeSheet,
@@ -30,8 +32,10 @@ import {
 import { createRenderer } from './photoTableGL.js';
 
 const LIFT = 0.11; // height of one unit of lift, as a share of the print
-const DROP_EVERY = 0.135; // seconds between one print entering and the next
+const DROP_EVERY = 0.1; // seconds between one print entering and the next
 const GLIDE = 8; // how quickly a released print stops, per second
+const SKID = 14; // and one that has just dropped onto the table
+const WEIGHT = 45; // how hard a raised side falls, radians per second squared
 const MAX_SPEED = 1500;
 const MAX_REST_ANGLE = 14;
 const HOLD_MS = 190; // a finger resting this long lifts the print
@@ -88,6 +92,7 @@ export function createPhotoTable(panel, data, onHeld) {
     waiting: true, // not on the table yet, and not shown
     fall: null,
     landing: false,
+    skid: false, // came down from the air, so it stops short
     awake: true,
     big: false,
     sharp: 0,
@@ -116,7 +121,6 @@ export function createPhotoTable(panel, data, onHeld) {
   let nextDrop = 0;
   let inView = false;
   let ignoreClickUntil = 0;
-  let swallowClick = false;
   let renderer = null;
   let disposed = false;
   let view = { x: 0, y: 0, z: 2000, top: 0, seen: 0 };
@@ -231,7 +235,8 @@ export function createPhotoTable(panel, data, onHeld) {
   };
 
   // The prints lying on `print`, and on those, however deep. They stay above it
-  // until it has slid clear; it comes out over everything else.
+  // until it has slid clear; it comes out over everything else on the table, but
+  // never over a print that is in the hand or in the air.
   const climb = (print) => {
     const from = pile.indexOf(print);
     const above = pile.slice(from + 1);
@@ -248,17 +253,29 @@ export function createPhotoTable(panel, data, onHeld) {
         if (touches) print.pins.add(other);
       }
     }
-    if (above.length !== kept.length) {
-      const freed = above.filter((other) => !kept.includes(other));
-      pile.splice(from, pile.length, ...freed, print, ...kept);
+    const freed = above.filter((other) => lies(other) && !kept.includes(other));
+    if (freed.length) {
+      const over = above.filter((other) => !freed.includes(other));
+      pile.splice(from, pile.length, ...freed, print, ...over);
       stack();
     }
     if (!kept.length) print.emerging = false;
     return !kept.length;
   };
 
+  // Only one print comes out at a time. Any other stays in the layer it reached.
+  const leaveOthers = (print) => {
+    for (const other of prints) {
+      if (other === print || !other.emerging) continue;
+      if (other.mode === 'pull') other.mode = 'table';
+      other.emerging = false;
+      other.pins.clear();
+    }
+  };
+
   // Take a print by hand. Covered, it has to come out from under the others.
   const loosen = (print) => {
+    leaveOthers(print);
     print.pins.clear();
     print.pulled = print.tug = print.headX = print.headY = 0;
     if (paper() && print.now.p < 0.02) {
@@ -397,7 +414,7 @@ export function createPhotoTable(panel, data, onHeld) {
   const letGo = (print) => {
     held = null;
     print.mode = 'table';
-    print.landing = true;
+    print.landing = print.skid = true;
     print.awake = true;
     announce();
     wake();
@@ -445,6 +462,7 @@ export function createPhotoTable(panel, data, onHeld) {
     gesture.dragging = true;
     print.mode = 'drag';
     print.fall = null;
+    print.skid = false;
     print.moved = true;
     print.awake = true;
     print.tr = clamp(now.r, -MAX_REST_ANGLE, MAX_REST_ANGLE);
@@ -478,6 +496,7 @@ export function createPhotoTable(panel, data, onHeld) {
     if (now.p > 0.04) {
       // Still on its way down from the hand: land where the pointer let go.
       setRest(print, gesture.point.x, gesture.point.y, print.tr);
+      print.skid = true;
     } else if (glide) {
       setRest(print, x + speed.x / GLIDE, y + speed.y / GLIDE, now.r + speed.r / 14);
     } else {
@@ -646,23 +665,6 @@ export function createPhotoTable(panel, data, onHeld) {
     endGesture();
   };
 
-  // While prints are still in the air they may be over the section above.
-  const onPageDown = (event) => {
-    swallowClick = false;
-    if (!queue || panel.contains(event.target) || event.pointerType === 'touch') return;
-    if (!renderer || !pick(toTable(event))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    swallowClick = true;
-    onPointerDown(event);
-  };
-  const onPageClick = (event) => {
-    if (!swallowClick) return;
-    swallowClick = false;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
   // Screen readers and the keyboard activate the button without a pointer.
   const onClick = (event) => {
     const print = prints.find((item) => item.card.contains(event.target));
@@ -741,13 +743,7 @@ export function createPhotoTable(panel, data, onHeld) {
     const print = prints.find((item) => item.card === event.target);
     if (!print || held || gesture || !print.card.matches(':focus-visible')) return;
     if (print.waiting || print.fall) return;
-    // Focus moved on before the last print was out: leave that one in its layer.
-    for (const other of prints) {
-      if (other === print || other.mode !== 'pull') continue;
-      other.mode = 'table';
-      other.emerging = false;
-      other.pins.clear();
-    }
+    leaveOthers(print);
     surfacePrint(print);
     if (!reduce && print.mode === 'table') print.speed.l = 7;
     print.awake = true;
@@ -773,6 +769,23 @@ export function createPhotoTable(panel, data, onHeld) {
     const pull = (target - print.now[key]) * pace * pace;
     print.speed[key] += (pull - 2 * damping * pace * print.speed[key]) * dt;
     print.now[key] += print.speed[key] * dt;
+  };
+
+  // Down to `target` by its own weight, and stopped dead there. Whatever pushes
+  // the target up lifts it.
+  const sink = (print, key, target, weight, dt) => {
+    if (reduce || print.now[key] <= target) {
+      spring(print, key, target, 19, 1, dt);
+      return;
+    }
+    const { now, speed } = print;
+    if (speed[key] > 0) speed[key] *= Math.exp(-25 * dt);
+    speed[key] -= weight * dt;
+    now[key] += speed[key] * dt;
+    if (now[key] <= target) {
+      now[key] = target;
+      speed[key] = 0;
+    }
   };
 
   const step = (print, dt) => {
@@ -801,7 +814,7 @@ export function createPhotoTable(panel, data, onHeld) {
       spring(print, 'y', pull.y, 8, 1, dt);
       spring(print, 'r', print.tr, 9, 0.8, dt);
       spring(print, 'p', 0, 11, 1, dt);
-      spring(print, 'l', 0.7, 15, 0.9, dt);
+      spring(print, 'l', 0.32, 15, 1, dt);
       spring(print, 'rx', 0, 13, 0.8, dt);
       spring(print, 'ry', 0, 13, 0.8, dt);
       return;
@@ -816,7 +829,7 @@ export function createPhotoTable(panel, data, onHeld) {
       spring(print, 'x', gesture.point.x - armX, pace, 1, dt);
       spring(print, 'y', gesture.point.y - armY, pace, 1, dt);
       spring(print, 'p', 0, 11, 1, dt);
-      spring(print, 'l', print.emerging ? 0.75 : 1, 17, 0.8, dt);
+      spring(print, 'l', print.emerging ? 0.32 : 1, 17, 1, dt);
       // The body trails the point it hangs from, so it swings when pulled
       // from an edge and stays straight when pulled from the middle.
       const swing = reduce ? 0 : soften((armX * speed.y - armY * speed.x) * 0.00013, 17);
@@ -827,52 +840,52 @@ export function createPhotoTable(panel, data, onHeld) {
     }
 
     const flying = now.p > 0.04;
-    spring(print, 'x', print.tx, flying ? 11 : GLIDE, 1, dt);
-    spring(print, 'y', print.ty, flying ? 11 : GLIDE, 1, dt);
-    spring(print, 'r', print.tr, 10, 0.85, dt);
-    spring(print, 'rx', 0, 12, 0.8, dt);
-    spring(print, 'ry', 0, 12, 0.8, dt);
-    spring(print, 'p', 0, 11, 1, dt);
-    spring(print, 'l', print.load?.ride ?? 0, 19, 0.9, dt);
-    if (now.l < 0) {
-      now.l = 0;
-      speed.l = Math.max(0, speed.l);
-    }
-    if (print.landing && now.p < 0.05 && now.l < 0.3) {
+    const pace = flying ? 17 : print.skid ? SKID : GLIDE;
+    spring(print, 'x', print.tx, pace, 1, dt);
+    spring(print, 'y', print.ty, pace, 1, dt);
+    spring(print, 'r', print.tr, 10, 1, dt);
+    spring(print, 'rx', 0, 18, 1, dt);
+    spring(print, 'ry', 0, 18, 1, dt);
+    const ride = print.load?.ride ?? 0;
+    // Set down far away, it stays up until it is nearly there, so that it lands
+    // where it belongs instead of gliding to it.
+    const away = Math.hypot(now.x - print.tx, now.y - print.ty) / size.print - 0.15;
+    sink(print, 'p', flying ? Math.min(now.p, clamp(away * 0.3, 0, 0.5)) : 0, 14, dt);
+    sink(print, 'l', ride, 170, dt);
+    if (print.landing && now.p < 0.002 && now.l < ride + 0.05) {
       print.landing = false;
-      if (paper() && !print.emerging) slap(print, 0.3);
+      if (paper() && !print.emerging) slap(print);
       ruffle(print, 130, true);
     }
   };
 
   // The fall ---------------------------------------------------------------
 
-  // Each print rides down like a leaf: it swings from side to side as if along
-  // the inside of a bowl, tipping up at the end of every swing, while the air
-  // cups the sheet and slows it.
+  // Each print drops like a stiff card with some weight to it: faster all the
+  // way, tipped a little to one side, turning slightly toward its rest. The low
+  // edge touches first, the rest slaps down after it, and it skids to a stop.
   const planFall = (print) => {
     const any = seeded(9176 + print.index * 7919);
     for (let i = 0; i < 4; i += 1) any(0, 1);
     const side = print.index % 2 ? 1 : -1;
     print.fall = {
       t: 0,
-      // They land in the order they left, so the pile needs no reshuffling.
-      time: any(1.86, 1.96),
-      height: any(0.85, 1.15) * size.print,
-      from: any(-0.3, 0.3) + (print.index % 4 === 0 ? side * 0.9 : 0),
-      slideX: any(-16, 16),
-      slideY: any(12, 26),
-      sway: any(0.17, 0.29) * size.print,
-      swings: any(1.15, 1.65) * Math.PI * 2,
-      phase: any(0, Math.PI * 2),
-      roll: any(26, 38),
-      pitch: any(9, 17),
-      pitchPhase: any(0, Math.PI * 2),
-      spin: side * any(12, 34),
-      cup: any(0.24, 0.44),
-      flex: any(0.24, 0.4),
-      skew: any(-0.5, 0.5),
+      // These differ by less than DROP_EVERY, so the prints land in the order
+      // they left and the pile needs no reshuffling.
+      time: any(0.49, 0.57),
+      height: any(0.9, 1.15) * size.print,
+      from: any(-0.3, 0.3),
+      slideX: any(-9, 9),
+      slideY: any(26, 42),
+      turn: side * any(7, 16),
     };
+    // Mostly the trailing side is up, a little left or right of straight back.
+    const up = radians(-90 + any(-50, 50) - print.tr);
+    const { sheet } = print;
+    flatten(sheet);
+    sheet.tip = any(0.17, 0.27);
+    sheet.tipX = Math.cos(up);
+    sheet.tipY = Math.sin(up);
     aimFall(print);
   };
 
@@ -888,58 +901,36 @@ export function createPhotoTable(panel, data, onHeld) {
     fall.y0 = view.y - size.viewH / 2 / near - size.print * 0.67;
   }
 
-  const curve = (u, from, to, out, into) => {
-    const u2 = u * u;
-    const u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * out + (3 * u2 - 2 * u3) * to + (u3 - u2) * into;
-  };
-
-  const flutter = (print, dt) => {
-    const { fall, now, speed, sheet } = print;
+  const drop = (print, dt) => {
+    const { fall, now, speed } = print;
     const old = { ...now };
-    const oldBow = sheet.bow;
     fall.t += dt;
     const u = Math.min(1, fall.t / fall.time);
-    const swing = fall.phase + fall.swings * u;
-    const loose = 1 - u * u;
-    const calm = 1 - 0.8 * u * u;
-    const dx = fall.x1 - fall.x0;
-    const dy = fall.y1 - fall.y0;
-    const sway = Math.sin(swing) * fall.sway * loose;
-    now.x = curve(u, fall.x0, fall.x1, dx * 0.7, fall.slideX * GLIDE * fall.time) + sway;
-    now.y = curve(u, fall.y0, fall.y1, dy * 1.5, fall.slideY * GLIDE * fall.time) + sway * fall.skew * 0.5;
-    now.l = (fall.height * (1 - u) ** 1.35 + Math.sin(swing) ** 2 * fall.sway * 0.35 * loose * (1 - u)) / unit();
-    now.ry = -Math.sin(swing) * fall.roll * calm;
-    now.rx = (Math.cos(swing * 0.62 + fall.pitchPhase) * fall.pitch + 5) * calm;
-    now.r = print.tr + fall.spin * (1 - u) ** 1.2 + Math.cos(swing) * 7 * loose;
-    now.p = 0;
-    sheet.bow = (fall.cup + Math.cos(swing * 1.3) * fall.flex) * calm;
-    const tilt = Math.hypot(1, fall.skew);
-    sheet.bowX = 1 / tilt;
-    sheet.bowY = fall.skew / tilt;
-    sheet.curl = 0;
+    now.x = mix(fall.x0, fall.x1, u);
+    now.y = mix(fall.y0, fall.y1, u * (0.45 + 0.55 * u));
+    now.l = (fall.height * (1 - u * u)) / unit();
+    now.r = print.tr + fall.turn * (1 - 0.86 * u);
+    now.p = now.rx = now.ry = 0;
     for (const key in speed) speed[key] = dt > 0 ? (now[key] - old[key]) / dt : 0;
-    sheet.bowSpeed = dt > 0 ? clamp((sheet.bow - oldBow) / dt, -4, 4) : 0;
     if (u < 1) return;
 
-    // Down: one side touches first and the rest follows it onto the table.
+    // The table takes nearly all of its speed at once.
     print.fall = null;
-    now.l = speed.l = 0;
-    slap(print, 0.24);
+    print.skid = true;
+    speed.x = fall.slideX * SKID;
+    speed.y = fall.slideY * SKID;
+    speed.r *= 0.25;
+    speed.l = 0;
+    slap(print);
     ruffle(print, 60, false);
   };
 
-  // The side that is still up drops flat with a small flap.
-  function slap(print, amount) {
-    const { sheet, now, speed } = print;
-    const x = -now.ry + 0.001;
-    const y = now.rx + 0.4 * Math.sign(speed.y || 1);
-    const length = Math.hypot(x, y);
-    sheet.curlX = x / length;
-    sheet.curlY = y / length;
-    sheet.curl = Math.max(sheet.curl, amount);
-    sheet.curlSpeed = 0;
-    sheet.reach = 0.8;
+  // The side that is still up comes down as fast as the print was falling.
+  function slap(print) {
+    const { sheet } = print;
+    if (sheet.tip < 0.002) return;
+    sheet.tipVX = -4 * sheet.tipX;
+    sheet.tipVY = -4 * sheet.tipY;
   }
 
   const launch = () => {
@@ -954,7 +945,7 @@ export function createPhotoTable(panel, data, onHeld) {
         raise(print);
         const hand = gesture?.dragging ? gesture.print : held;
         if (hand && !hand.emerging) raise(hand);
-        nextDrop = clock + DROP_EVERY;
+        nextDrop = Math.max(clock - DROP_EVERY / 2, nextDrop) + DROP_EVERY;
       }
     }
     if (!queue.length && !prints.some((print) => print.fall)) queue = null;
@@ -984,24 +975,37 @@ export function createPhotoTable(panel, data, onHeld) {
 
   // Bending ----------------------------------------------------------------
 
-  const aim = (sheet, x, y, reach, dt, pace = 10) => {
-    const length = Math.hypot(x, y);
-    if (length > 1e-4) {
-      const k = sheet.curl < 0.03 ? 1 : 1 - Math.exp(-pace * dt);
-      const cx = mix(sheet.curlX, x / length, k);
-      const cy = mix(sheet.curlY, y / length, k);
-      const size2 = Math.hypot(cx, cy);
-      if (size2 > 1e-3) {
-        sheet.curlX = cx / size2;
-        sheet.curlY = cy / size2;
-      }
-    }
-    sheet.reach = mix(sheet.reach, reach, sheet.curl < 0.03 ? 1 : 1 - Math.exp(-pace * dt));
+  const flatten = (sheet) =>
+    Object.assign(sheet, { tip: 0, tipVX: 0, tipVY: 0, bow: 0, bowSpeed: 0 });
+
+  const setTip = (sheet, x, y) => {
+    sheet.tip = Math.hypot(x, y);
+    if (sheet.tip < 1e-5) return;
+    sheet.tipX = x / sheet.tip;
+    sheet.tipY = y / sheet.tip;
   };
 
-  const springCurl = (sheet, target, pace, damping, dt) => {
-    sheet.curlSpeed += ((target - sheet.curl) * pace * pace - 2 * damping * pace * sheet.curlSpeed) * dt;
-    sheet.curl = Math.max(0, sheet.curl + sheet.curlSpeed * dt);
+  // The tip is sprung as a vector, so a sheet pushed first on one side and then
+  // on the other rocks over through flat instead of swinging its raised side round.
+  const springTip = (sheet, x, y, pace, damping, dt) => {
+    const nowX = sheet.tip * sheet.tipX;
+    const nowY = sheet.tip * sheet.tipY;
+    sheet.tipVX += ((x - nowX) * pace * pace - 2 * damping * pace * sheet.tipVX) * dt;
+    sheet.tipVY += ((y - nowY) * pace * pace - 2 * damping * pace * sheet.tipVY) * dt;
+    setTip(sheet, nowX + sheet.tipVX * dt, nowY + sheet.tipVY * dt);
+  };
+
+  // Let go, the raised side falls flat and stays there. Stiff paper hardly bounces.
+  const fallFlat = (sheet, dt) => {
+    if (!sheet.tip && !sheet.tipVX && !sheet.tipVY) return;
+    const rate = sheet.tipVX * sheet.tipX + sheet.tipVY * sheet.tipY - WEIGHT * dt;
+    sheet.tip += rate * dt;
+    if (sheet.tip > 0) {
+      sheet.tipVX = rate * sheet.tipX;
+      sheet.tipVY = rate * sheet.tipY;
+    } else {
+      sheet.tip = sheet.tipVX = sheet.tipVY = 0;
+    }
   };
 
   const springBow = (sheet, x, y, pace, damping, dt) => {
@@ -1058,15 +1062,19 @@ export function createPhotoTable(panel, data, onHeld) {
     print.load = null;
 
     if (print.mode === 'held') {
-      // Turned quickly, a print held by its edges bows a little.
-      const x = soften(Math.abs(speed.ry) * 0.0011, 0.13);
-      const y = soften(Math.abs(speed.rx) * 0.0011, 0.13);
+      // Turned quickly, a print held by its edges gives a little.
+      const x = soften(Math.abs(speed.ry) * 0.0005, 0.045);
+      const y = soften(Math.abs(speed.rx) * 0.0005, 0.045);
       each((d) => {
-        springCurl(sheet, 0, 12, 0.8, d);
-        springBow(sheet, x > y ? x : 0, x > y ? 0 : y, 14, 0.4, d);
+        springTip(sheet, 0, 0, 14, 1, d);
+        springBow(sheet, x > y ? x : 0, x > y ? 0 : y, 14, 0.8, d);
       });
       return;
     }
+
+    const a = radians(-now.r);
+    const alongX = (speed.x * Math.cos(a) - speed.y * Math.sin(a)) / (fast || 1);
+    const alongY = (speed.x * Math.sin(a) + speed.y * Math.cos(a)) / (fast || 1);
 
     if (print.mode === 'drag' || print.mode === 'pull') {
       const pulling = print.mode === 'pull';
@@ -1075,7 +1083,7 @@ export function createPhotoTable(panel, data, onHeld) {
       print.pulled += fast * dt;
       // Rises at once with a tug and eases off while the print is held still.
       const tug = clamp(fast / 260, 0, 1);
-      print.tug = mix(print.tug, tug, 1 - Math.exp(-(tug > print.tug ? 16 : 1.6) * dt));
+      print.tug = mix(print.tug, tug, 1 - Math.exp(-(tug > print.tug ? 16 : 3) * dt));
       if (fast > 15) {
         const k = 1 - Math.exp(-9 * dt);
         print.headX = mix(print.headX, speed.x / fast, k);
@@ -1086,24 +1094,21 @@ export function createPhotoTable(panel, data, onHeld) {
         const under = covered(print);
         const x = gx - under.x;
         const y = gy - under.y;
-        const n = Math.hypot(x, y) || 1;
-        const reach = extent(sheet, x / n, y / n) - (under.x * x + under.y * y) / n;
-        aim(sheet, x, y, clamp(reach, 0.5, 1.5), dt);
+        const n = Math.max(0.3, Math.hypot(x, y));
         const strain = clamp(fast / 700, 0, 1) * clamp(under.share * 5, 0, 1);
+        const tip = 0.15 + 0.08 * strain;
         each((d) => {
-          springCurl(sheet, 0.36 + 0.3 * strain, 17, 0.8, d);
-          springBow(sheet, 0, 0, 14, 0.6, d);
+          springTip(sheet, (x / n) * tip, (y / n) * tip, 17, 1, d);
+          springBow(sheet, 0, 0, 14, 1, d);
         });
         return;
       }
-      aim(sheet, gx, gy, 0.75, dt);
-      const a = radians(-now.r);
-      const trail = soften(fast * 0.0003, 0.17) / (fast || 1);
-      const vx = (speed.x * Math.cos(a) - speed.y * Math.sin(a)) * trail;
-      const vy = (speed.x * Math.sin(a) + speed.y * Math.cos(a)) * trail;
+      const n = Math.max(0.3, Math.hypot(gx, gy));
+      const tip = now.p > 0.05 ? 0 : 0.05;
+      const trail = soften(fast * 0.0001, 0.05);
       each((d) => {
-        springCurl(sheet, now.p > 0.05 ? 0 : 0.16, 15, 0.55, d);
-        springBow(sheet, vx, vy, 14, 0.45, d);
+        springTip(sheet, (gx / n) * tip, (gy / n) * tip, 17, 1, d);
+        springBow(sheet, alongX * trail, alongY * trail, 14, 0.8, d);
       });
       return;
     }
@@ -1111,28 +1116,22 @@ export function createPhotoTable(panel, data, onHeld) {
     const push = lowers.length && lies(print) ? contact(print, lowers, size.print, unit()) : null;
     const puller = lowers.find((lower) => lower.pins.has(print));
     if (push) {
-      const load = { ride: (push.middle * push.highest * 0.8) / unit(), direct: Boolean(puller) };
-      print.load = load;
-      print.awake = true;
-      let target = push.curl * 1.08;
+      let { tip } = push;
       let towardX = push.x;
       let towardY = push.y;
       if (puller && puller.mode !== 'table') {
         // The moving edge catches under this one and props it up higher than
         // it would lie by itself, more the harder it is pulled.
         const rate = Math.hypot(puller.speed.x, puller.speed.y);
-        const caught = 0.4 + (0.34 + 0.42 * puller.tug) * clamp(puller.pulled / 60, 0, 1);
-        target = Math.max(target, caught * clamp(puller.now.l / 0.35, 0, 1) * (1 - push.middle * 0.8));
+        const start = clamp(puller.pulled / 60, 0, 1) * clamp(puller.now.l / 0.2, 0, 1);
+        tip = Math.max(tip, (0.1 + (0.12 + 0.2 * puller.tug) * start) * (1 - push.middle));
 
-        // The pull also draws the peel round toward the corner being dragged.
-        const heading = radians(-now.r);
-        const lead = 0.75 * clamp(puller.pulled / 40, 0, 1) * (1 - push.middle);
-        const headX = puller.headX * Math.cos(heading) - puller.headY * Math.sin(heading);
-        const headY = puller.headX * Math.sin(heading) + puller.headY * Math.cos(heading);
-        if (headX * push.x + headY * push.y > -0.5) {
-          towardX += headX * lead;
-          towardY += headY * lead;
-        }
+        // The pull also draws the raised side round toward the corner being dragged.
+        const headX = puller.headX * Math.cos(a) - puller.headY * Math.sin(a);
+        const headY = puller.headX * Math.sin(a) + puller.headY * Math.cos(a);
+        const lead = start * clamp(headX * push.x + headY * push.y + 0.5, 0, 1);
+        towardX += headX * lead;
+        towardY += headY * lead;
 
         // It is dragged and turned slightly by the paper sliding under it.
         const share = clamp(push.share * 5, 0, 1);
@@ -1140,41 +1139,34 @@ export function createPhotoTable(panel, data, onHeld) {
         if (rate > 20 && print.slid < 20) {
           print.slid += slip;
           print.moved = true;
-          const a = radians(now.r);
-          const armX = push.centerX * Math.cos(a) - push.centerY * Math.sin(a);
-          const armY = push.centerX * Math.sin(a) + push.centerY * Math.cos(a);
+          const b = radians(now.r);
+          const armX = push.centerX * Math.cos(b) - push.centerY * Math.sin(b);
+          const armY = push.centerX * Math.sin(b) + push.centerY * Math.cos(b);
           const vx = puller.speed.x / rate;
           const vy = puller.speed.y / rate;
           setRest(print, print.tx + vx * slip, print.ty + vy * slip, print.tr + (armX * vy - armY * vx) * slip * 0.42);
         }
       }
-      target = Math.min(1.2, target);
-      aim(sheet, towardX, towardY, push.reach, dt);
+      const length = Math.hypot(towardX, towardY) || 1;
+      towardX /= length;
+      towardY /= length;
+      tip = Math.min(MAX_TIP, tip);
+      print.load = { ride: (clearance(sheet, towardX, towardY, tip) * size.print) / unit() };
+      print.awake = true;
       each((d) => {
-        springCurl(sheet, target, 19, 0.75, d);
-        springBow(sheet, push.x * push.middle * 0.3, push.y * push.middle * 0.3, 14, 0.7, d);
+        springTip(sheet, towardX * tip, towardY * tip, 19, 1, d);
+        springBow(sheet, 0, 0, 14, 1, d);
       });
-      print.wasLoaded = puller ? Math.hypot(puller.speed.x, puller.speed.y) : 0;
       return;
     }
 
-    if (print.wasLoaded !== undefined) {
-      // Just slipped off: a quick pull flicks the edge up before it falls.
-      sheet.curlSpeed += clamp(print.wasLoaded / 260, 0, 5.5);
-      print.wasLoaded = undefined;
-    }
-    if (sheet.curl > 0) sheet.reach = mix(sheet.reach, Math.min(sheet.reach, 0.5), 1 - Math.exp(-5 * dt));
+    // Set down from the hand, the trailing side stays up until the rest lands.
+    const settling = print.landing && now.p > 0.002;
+    const tip = settling ? 0.1 * clamp(fast / 300, 0, 1) : 0;
     each((d) => {
-      // Let go, the edge falls, slaps the table and bounces once or twice.
-      if (sheet.curl > 0 || sheet.curlSpeed > 0) {
-        sheet.curlSpeed += (-(sheet.curl + 0.13) * 165 - 4.2 * sheet.curlSpeed) * d;
-        sheet.curl += sheet.curlSpeed * d;
-        if (sheet.curl <= 0) {
-          sheet.curl = 0;
-          sheet.curlSpeed = sheet.curlSpeed < -0.7 ? sheet.curlSpeed * -0.36 : 0;
-        }
-      }
-      springBow(sheet, 0, 0, 17, 0.42, d);
+      if (settling) springTip(sheet, -alongX * tip, -alongY * tip, 14, 1, d);
+      else fallFlat(sheet, d);
+      springBow(sheet, 0, 0, 17, 1, d);
     });
   };
 
@@ -1185,7 +1177,7 @@ export function createPhotoTable(panel, data, onHeld) {
       const tiny = key === 'p' || key === 'l' ? 0.004 : 0.4;
       if (Math.abs(speed[key]) > tiny) return false;
     }
-    if (sheet.curl + Math.abs(sheet.curlSpeed) + Math.abs(sheet.bow) + Math.abs(sheet.bowSpeed) > 0.004) return false;
+    if (sheet.tip + Math.hypot(sheet.tipVX, sheet.tipVY) + Math.abs(sheet.bow) + Math.abs(sheet.bowSpeed) > 0.004) return false;
     if (print.mode === 'held') {
       const leaning = gesture?.kind === 'turn' ? 0 : 1;
       return (
@@ -1212,7 +1204,7 @@ export function createPhotoTable(panel, data, onHeld) {
     if (print.mode !== 'table') return;
     Object.assign(print.now, { x: print.tx, y: print.ty, r: print.tr, p: 0, l: 0, rx: 0, ry: 0 });
     for (const key in print.speed) print.speed[key] = 0;
-    Object.assign(print.sheet, { curl: 0, curlSpeed: 0, bow: 0, bowSpeed: 0 });
+    flatten(print.sheet);
     print.emerging = false;
     print.pins.clear();
     if (print.big) setBig(print, false);
@@ -1349,7 +1341,10 @@ export function createPhotoTable(panel, data, onHeld) {
       if (!print.awake && !lowers.length && !print.wasOver && !print.dirty) continue;
       if (dt > 0 && !print.fall && (print.awake || lowers.length)) {
         if (paper()) bend(print, lowers, dt);
-        else Object.assign(sheet, { curl: 0, curlSpeed: 0, bow: 0, bowSpeed: 0 });
+        else {
+          flatten(sheet);
+          print.load = null;
+        }
       }
       const length = visualLength(print);
       const lift = now.l * unit();
@@ -1360,7 +1355,7 @@ export function createPhotoTable(panel, data, onHeld) {
         : null);
       print.wasOver = lowers.length > 0;
       print.dirty = true;
-      print.flat = sheet.curl < 0.002 && Math.abs(sheet.bow) < 0.002 && now.l < 0.01 && now.p < 0.001 &&
+      print.flat = sheet.tip < 0.002 && Math.abs(sheet.bow) < 0.002 && now.l < 0.01 && now.p < 0.001 &&
         Math.abs(now.rx) + Math.abs(now.ry) < 0.05;
       if (onTable && !print.flat) raised.push(print);
 
@@ -1387,7 +1382,7 @@ export function createPhotoTable(panel, data, onHeld) {
 
     for (const print of prints) {
       if (!print.awake || print.waiting) continue;
-      if (print.fall) flutter(print, elapsed);
+      if (print.fall) drop(print, elapsed);
       else for (let i = 0; i < steps; i += 1) step(print, elapsed / steps);
 
       if (print.emerging) {
@@ -1552,8 +1547,6 @@ export function createPhotoTable(panel, data, onHeld) {
     target.addEventListener(type, handler, { ...options, signal: events.signal });
 
   listen(panel, 'pointerdown', onPointerDown);
-  listen(window, 'pointerdown', onPageDown, { capture: true });
-  listen(window, 'click', onPageClick, { capture: true });
   listen(window, 'pointermove', onPointerMove, { passive: true });
   listen(window, 'pointerup', onPointerUp);
   listen(window, 'pointercancel', onPointerUp);

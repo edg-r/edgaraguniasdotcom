@@ -39,6 +39,8 @@ void main() {
 
 // Flat paper is shown exactly as the file has it. Only paper that faces away
 // from the viewer picks up light or shade, so the photographs keep their color.
+// Light is added in the room left below white, so it never burns a photograph
+// or its border out.
 const SHEET_FRAG = `#version 300 es
 precision highp float;
 in vec3 vNormal;
@@ -69,10 +71,12 @@ void main() {
   vec3 base = gl_FrontFacing ? mix(paper, picture, within.x * within.y) : paper * 0.93;
 
   float light = max(0.0, dot(n, LIGHT)) / LIGHT.z;
-  light = light > 1.0 ? 1.0 + (light - 1.0) * 0.55 : pow(max(light, 0.12), 0.95);
+  float shade = pow(clamp(light, 0.12, 1.0), 0.95);
+  float extra = max(0.0, light - 1.0) * 1.6;
   float bent = 1.0 - n.z;
   float gloss = pow(max(0.0, dot(n, SHINE)), 70.0) * smoothstep(0.004, 0.05, bent);
-  base = base * light + gloss * 0.26;
+  base *= shade;
+  base += (1.0 - base) * (base * extra + gloss * 0.15);
   base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
   color = vec4(clamp(base, 0.0, 1.0), 1.0);
 }`;
@@ -90,7 +94,7 @@ void main() {
   gl_Position = view(aAt + vec3(gap * vec2(0.4, 0.66), 0.0));
 }`;
 
-// The blur widens with the gap under the paper, so a curled edge throws a soft
+// The blur widens with the gap under the paper, so a raised edge throws a soft
 // far shadow that tightens to a crisp line where the paper meets the table.
 const SHADOW_FRAG = `#version 300 es
 precision highp float;
