@@ -17,7 +17,7 @@ const workProjects = [
     published: 'Published Nov 5, 2026',
     gap: "Neither the U.S. Bureau of Economic Analysis (BEA) nor Japan's Ministry of Finance (MOF) and Bank of Japan (BOJ) publish state-by-state Japanese Foreign Direct Investment (FDI) positions.",
     project:
-      'Built an open-source dataset of 343 documented investment events ($331.8 billion across 41 states, 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
+      'Built an open-source dataset of 352 documented investment events ($331.8 billion across 43 states and Washington, D.C., 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
   },
   {
