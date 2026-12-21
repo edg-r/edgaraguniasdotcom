@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { JapanWorkPreview } from './JapanWorkPreview.jsx';
+import { WorkMosaic } from './WorkMosaic.jsx';
 import { TIDEPOOL_TOTAL, TidepoolWorkPreview } from './TidepoolWorkPreview.jsx';
 
 const navItems = [
@@ -14,6 +15,8 @@ const workProjects = [
   {
     id: 'japan',
     title: 'Japanese Investment in the U.S.',
+    short: 'Japanese Investment in the U.S.',
+    focus: 0.66,
     kind: 'Empirical dataset & geospatial analysis',
     published: 'Published Nov 5, 2026',
     gap: 'No U.S. or Japanese agency publishes the value of Japanese direct investment by U.S. state. Official state data covers jobs and physical assets, but does not show individual investments.',
@@ -24,6 +27,8 @@ const workProjects = [
   {
     id: 'morocco',
     title: 'Desert Power: Climate Adaptation and Water Scarcity in Morocco',
+    short: 'Water Scarcity in Morocco',
+    focus: 0.1,
     kind: 'Geographic Information Systems (GIS) analysis',
     published: 'Published Dec 10, 2026',
     gap: "On a road trip in summer 2024, I saw a dying palm grove in southeastern Morocco. The global irrigation map I tested is nearly blank there, and a blank is easy to misread as no irrigation.",
@@ -34,6 +39,8 @@ const workProjects = [
   {
     id: 'tidepool',
     title: 'Tidepool: Hard-to-Find Funding at UC San Diego',
+    short: 'Hidden Funding at UC San Diego',
+    focus: 0.42,
     kind: 'Open dataset & web app',
     published: 'Published Dec 8, 2026',
     gapLabel: 'Problem:',
@@ -42,6 +49,21 @@ const workProjects = [
     href: '/tidepool/',
   },
 ];
+
+// Prototype only: /?tiles=10 fills the mosaic with blanks to show a longer list.
+const mosaicProjects = (() => {
+  const total = typeof location === 'undefined' ? 0 : Number(new URLSearchParams(location.search).get('tiles'));
+  const tones = ['#1d2a33', '#33291d', '#20301f', '#2e2230', '#1f2f30', '#322322', '#262a35'];
+  const blanks = Array.from({ length: Math.max(0, Math.min(12, total) - workProjects.length) }, (_, i) => {
+    const name = `Project ${workProjects.length + i + 1}`;
+    return { id: name, short: name, title: name, kind: 'Placeholder', published: '', tone: tones[i % tones.length], project: 'A future project goes here.' };
+  });
+  // Spread the real projects through the grid.
+  const at = blanks.length > 5 ? [0, 3, 6] : [0, 1, 2];
+  const list = [...blanks];
+  workProjects.forEach((project, i) => list.splice(at[i], 0, project));
+  return list;
+})();
 
 function WorkPreview({ id }) {
   if (id === 'japan') {
@@ -1576,7 +1598,7 @@ export function App() {
 
       <section className="work-panel" id="work" aria-labelledby="work-heading">
         <div className="work-inner">
-          <WorkCarousel />
+          <WorkMosaic projects={mosaicProjects} Preview={WorkPreview} usePointer={useWorkPointer} onIntent={(p) => p.href && prefetchProject(p)} />
         </div>
       </section>
 
