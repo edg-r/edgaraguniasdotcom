@@ -1,0 +1,47 @@
+{
+  "CODEBOOK.md": {
+    "bytes": 18567
+  },
+  "LICENSE.md": {
+    "bytes": 526
+  },
+  "METHODOLOGY.md": {
+    "bytes": 19845
+  },
+  "import_stata.do": {
+    "bytes": 11686
+  },
+  "japan_us_investment.gpkg": {
+    "bytes": 905216
+  },
+  "japan_us_investment.xlsx": {
+    "bytes": 590528
+  },
+  "japan_us_investment_data.zip": {
+    "bytes": 3388839
+  },
+  "japan_us_investment_exclusions.csv": {
+    "bytes": 123673
+  },
+  "japan_us_investment_records.csv": {
+    "bytes": 534393
+  },
+  "japan_us_investment_records.dta": {
+    "bytes": 1669017
+  },
+  "japan_us_investment_sources.csv": {
+    "bytes": 498072
+  },
+  "japan_us_investment_sources.dta": {
+    "bytes": 2725272
+  },
+  "japan_us_investment_states.csv": {
+    "bytes": 4293
+  },
+  "japan_us_investment_states.dta": {
+    "bytes": 20673
+  },
+  "validation_report.json": {
+    "bytes": 6761
+  }
+}

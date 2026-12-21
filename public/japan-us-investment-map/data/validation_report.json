@@ -1,0 +1,202 @@
+{
+  "as_of": "2026-11-27",
+  "mode": "research",
+  "record_count": 409,
+  "counted_records": 352,
+  "counted_groups": 156,
+  "source_rows": 1930,
+  "exclusion_rows": 283,
+  "state_count": 51,
+  "total_usd_million": 331789.24211,
+  "states_with_total": 44,
+  "paid_spent_usd_million": 235945.115923,
+  "announced_budget_usd_million": 95844.126186,
+  "unallocated_usd_m": 6431.2031,
+  "totals_by_year": {
+    "2014": {
+      "usd_million": 33127.1,
+      "state_count": 14
+    },
+    "2015": {
+      "usd_million": 26081.39,
+      "state_count": 19
+    },
+    "2016": {
+      "usd_million": 17156.103745,
+      "state_count": 15
+    },
+    "2017": {
+      "usd_million": 24405.461484,
+      "state_count": 20
+    },
+    "2018": {
+      "usd_million": 14728.83924,
+      "state_count": 13
+    },
+    "2019": {
+      "usd_million": 16976.1,
+      "state_count": 20
+    },
+    "2020": {
+      "usd_million": 26711.01443,
+      "state_count": 10
+    },
+    "2021": {
+      "usd_million": 24251.09,
+      "state_count": 12
+    },
+    "2022": {
+      "usd_million": 19511.9,
+      "state_count": 19
+    },
+    "2023": {
+      "usd_million": 38100.855386,
+      "state_count": 16
+    },
+    "2024": {
+      "usd_million": 24894.001748,
+      "state_count": 20
+    },
+    "2025": {
+      "usd_million": 30086.4788,
+      "state_count": 21
+    },
+    "2026": {
+      "usd_million": 29327.704176,
+      "state_count": 20
+    }
+  },
+  "points_with_coordinates": 404,
+  "geometry_repairs": [
+    {
+      "state_code": "AL",
+      "reason": "Too few points in geometry component[-88.3310233906339 30.2353870289603]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "AK",
+      "reason": "Too few points in geometry component[-150.242755474855 61.1374822191122]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -4.547473508864641e-13
+    },
+    {
+      "state_code": "CA",
+      "reason": "Too few points in geometry component[-119.058969264193 33.4912232563226]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "DE",
+      "reason": "Too few points in geometry component[-75.5603153637536 39.630063805328]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "FL",
+      "reason": "Too few points in geometry component[-80.7504344775448 24.8576733658237]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -5.329070518200751e-15
+    },
+    {
+      "state_code": "KY",
+      "reason": "Too few points in geometry component[-89.4867760563606 36.4970731137211]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -7.105427357601002e-15
+    },
+    {
+      "state_code": "LA",
+      "reason": "Too few points in geometry component[-88.8801853715537 30.0532663745537]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 3.552713678800501e-15
+    },
+    {
+      "state_code": "ME",
+      "reason": "Too few points in geometry component[-68.370959495895 44.1933888817788]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -1.7763568394002505e-15
+    },
+    {
+      "state_code": "MD",
+      "reason": "Too few points in geometry component[-75.9946199368994 37.9531792892829]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -2.220446049250313e-15
+    },
+    {
+      "state_code": "MI",
+      "reason": "Too few points in geometry component[-85.394980904409 45.7783540109301]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "MS",
+      "reason": "Too few points in geometry component[-88.5104880902809 30.2173467754577]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "NY",
+      "reason": "Too few points in geometry component[-72.0356286626866 41.2554047399374]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -7.105427357601002e-15
+    },
+    {
+      "state_code": "NC",
+      "reason": "Too few points in geometry component[-75.7254228874289 35.9361071357614]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -3.552713678800501e-15
+    },
+    {
+      "state_code": "OH",
+      "reason": "Too few points in geometry component[-82.7353140556406 41.6033239146291]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 0.0
+    },
+    {
+      "state_code": "OR",
+      "reason": "Self-intersection[-119.999364290343 41.9941960738507]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -1.4210854715202004e-14
+    },
+    {
+      "state_code": "RI",
+      "reason": "Too few points in geometry component[-71.3644306860069 41.6608809138991]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 5.551115123125783e-17
+    },
+    {
+      "state_code": "VA",
+      "reason": "Too few points in geometry component[-75.9982092308923 37.8483740070301]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": 3.552713678800501e-15
+    },
+    {
+      "state_code": "WA",
+      "reason": "Too few points in geometry component[-122.651852551126 48.5488215131051]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -1.0658141036401503e-14
+    },
+    {
+      "state_code": "WI",
+      "reason": "Too few points in geometry component[-87.3762711885119 45.1993477794678]",
+      "method": "Shapely make_valid; polygon parts kept",
+      "area_change_square_degrees": -7.105427357601002e-15
+    }
+  ],
+  "stata_118": true,
+  "geopackage": true,
+  "verified_readback": [
+    "CSV",
+    "Excel",
+    "Stata",
+    "GeoPackage"
+  ],
+  "input_sha256": {
+    "source/ledger.csv": "66df722fe93c61d04b68b677eeea8468e14352c697c80ec594e8dc6790521285",
+    "source/sources.csv": "ffd52a24ec0f763cb6418c8a6df1bbdf01967d992c0ce6fb23bd588f92a322a3",
+    "source/exclusions.csv": "4524b8de666aedd25015d2e4c387afefa288dce1e80d31631dcae5d5f4707f77",
+    "source/schema.json": "69179f125bc0be7b3816080e24a75f436ae7b6e4a2fc672233026a8541cf087d",
+    "js/data.js": "d1ac6a3ed0f7c71fb88eeeb53996d6959737c177dd939aef5601747b12a762ac",
+    "js/atlas.js": "33bd2c6ee037b713e924797c931244a9849ea6ca7ad9f2b7db898544f3cd71c6"
+  }
+}

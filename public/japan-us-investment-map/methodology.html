@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Methodology: Japanese investment in U.S. states, 2014 to November 2026</title>
+<meta name="description" content="Methodology, Version 3.1: universe, variables, allocation, value rules and verification standard for the Japan-US investment map.">
+<meta name="author" content="Edgar Agunias">
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff; --ink: #1a1d1a; --muted: #5c615c; --accent: #1f6b3a;
+  --rule: #d9dcd8; --rule-strong: #1a1d1a; --code-bg: #f3f4f2;
+  --serif: "Times New Roman", Times, Georgia, "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0c0e13; --ink: #e9e6de; --muted: #b0aa9e; --accent: #9be5b4;
+    --rule: #2b3039; --rule-strong: #8d897f; --code-bg: #181c25;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 19px/1.55 var(--serif);
+  font-kerning: normal; text-rendering: optimizeLegibility;
+}
+.page { max-width: 700px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 32px) 112px; box-sizing: content-box; }
+a { color: var(--accent); text-underline-offset: 0.16em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.utility {
+  display: flex; justify-content: space-between; gap: 16px;
+  padding: max(16px, env(safe-area-inset-top)) 0 14px;
+  border-bottom: 1px solid var(--rule); font-size: 17px;
+}
+.utility a { text-decoration: none; padding: 6px 0; }
+.utility a:hover { text-decoration: underline; }
+
+header.paper { text-align: center; padding: 68px 0 44px; }
+header.paper h1 {
+  font-size: clamp(28px, 5.4vw, 38px); line-height: 1.18; font-weight: 400;
+  margin: 0 auto 26px; max-width: 21em; text-wrap: balance;
+}
+header.paper p { margin: 0; }
+.author { font-size: 21px; }
+.affiliation { font-style: italic; color: var(--muted); }
+header.paper .dates { margin-top: 18px; font-size: 17px; color: var(--muted); }
+.dates span { display: inline-block; margin: 0 10px; }
+
+.summary {
+  border-top: 2px solid var(--rule-strong); border-bottom: 2px solid var(--rule-strong);
+  padding: 14px 0 10px; margin-bottom: 44px;
+}
+.summary h2 { font-size: 20px; margin: 0 0 3px; text-align: center; font-weight: 700; }
+.summary .headline { margin: 0 auto 12px; text-align: center; font-size: 17px; color: var(--muted); font-style: italic; text-wrap: balance; }
+.summary table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; font-size: 18px; line-height: 1.35; }
+.summary th, .summary td { padding: 5px 4px; text-align: right; font-weight: 400; }
+.summary th:first-child { text-align: left; }
+.summary thead th { border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule-strong); font-style: italic; }
+.summary tbody.group th[scope=rowgroup] { text-align: left; font-style: italic; color: var(--muted); padding-top: 12px; }
+.summary tbody.group td + td, .summary thead th + th { width: 7.5em; }
+.summary tbody.group th[scope=row] { padding-left: 1.2em; }
+.summary .total th, .summary .total td { font-weight: 700; }
+.summary .total + tr th, .summary .rule-top > tr:first-child > * { border-top: 1px solid var(--rule); }
+.summary .note { font-size: 15.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.4; }
+
+nav.toc { margin-bottom: 20px; }
+nav.toc h2 { font-size: 20px; margin: 0 0 10px; }
+nav.toc ol {
+  list-style: none; margin: 0; padding: 0; font-size: 17.5px; line-height: 1.35;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto);
+  grid-auto-flow: column; column-gap: 28px;
+}
+nav.toc a { display: flex; padding: 6px 0; color: var(--ink); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+nav.toc .n { flex: 0 0 1.6em; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+section { scroll-margin-top: 16px; }
+section h2 {
+  font-size: 24px; line-height: 1.25; margin: 52px 0 14px;
+  padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance;
+}
+section h2 .num { font-weight: 400; color: var(--accent); margin-right: .25em; }
+section p { margin: 0 0 14px; }
+section ul, section ol { margin: 0 0 16px; padding-left: 1.35em; }
+section li { margin-bottom: 9px; padding-left: .15em; }
+section li::marker { color: var(--muted); }
+code {
+  font-family: var(--mono); font-size: .78em; background: var(--code-bg);
+  padding: .08em .28em; border-radius: 3px; overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 22px 0 10px; }
+table.vars {
+  width: 100%; min-width: 560px; border-collapse: collapse; font-size: 16.5px; line-height: 1.42;
+  border-top: 2px solid var(--rule-strong); border-bottom: 2px solid var(--rule-strong);
+}
+.vars th, .vars td { text-align: left; vertical-align: top; padding: 9px 0; }
+.vars thead th { border-bottom: 1px solid var(--rule-strong); font-weight: 700; padding: 7px 0; }
+.vars tbody tr + tr > * { border-top: 1px solid var(--rule); }
+.vars tbody th { width: 11.5em; padding-right: 16px; font-weight: 400; line-height: 1.6; }
+.vars tbody th code { overflow-wrap: break-word; background: none; padding: 0; font-size: 13.5px; color: var(--accent); }
+.vars td code { font-size: 13px; }
+
+.changelog li { margin-bottom: 16px; }
+
+@media (max-width: 560px) {
+  body { font-size: 18px; }
+  header.paper { padding: 44px 0 34px; }
+  .dates span { display: block; }
+  nav.toc ol { display: block; }
+  .summary table { font-size: 16.5px; }
+  .summary tbody.group td + td, .summary thead th + th { width: auto; }
+  .summary tbody.group th[scope=row] { padding-left: .6em; }
+}
+@media print {
+  :root { --paper: #fff; --ink: #000; --muted: #333; --accent: #000; --rule: #bbb; --rule-strong: #000; --code-bg: transparent; }
+  @page { margin: 2cm; }
+  body { font-size: 11pt; line-height: 1.4; }
+  .page { max-width: none; padding: 0; box-sizing: border-box; }
+  .utility, nav.toc { display: none; }
+  header.paper { padding: 0 0 20pt; }
+  header.paper h1 { font-size: 20pt; }
+  .author { font-size: 12pt; }
+  header.paper .dates, .summary table, .summary .headline { font-size: 10pt; }
+  .summary h2 { font-size: 12pt; }
+  .summary { break-inside: avoid; margin-bottom: 8pt; }
+  section h2 { font-size: 13pt; margin-top: 18pt; padding-top: 10pt; break-after: avoid; }
+  .table-wrap { overflow: visible; }
+  table.vars { min-width: 0; font-size: 9pt; }
+  .vars tbody th { width: 9.5em; }
+  .vars tbody th code, .vars td code { font-size: 8pt; }
+  tr, li { break-inside: avoid; }
+  thead { display: table-header-group; }
+  section a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 8.5pt; overflow-wrap: anywhere; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="utility" aria-label="Page">
+    <a href="./">← Back to map</a>
+    <a href="data/METHODOLOGY.md" download>Download Markdown</a>
+  </nav>
+
+  <header class="paper">
+    <h1>Methodology: Japanese investment in U.S. states, 2014 to November 2026</h1>
+    <p class="author">Edgar Agunias</p>
+    <p class="affiliation">School of Global Policy and Strategy, UC San Diego</p>
+    <p class="dates"><span>Version 3.1 (December 16, 2026)</span><span>Research cutoff November 27, 2026</span></p>
+  </header>
+
+  <main>
+  <aside class="summary" aria-labelledby="summary-title">
+    <h2 id="summary-title">Release Summary, Version 3.1</h2>
+    <p class="headline">352 counted events worth $331.8 billion, across 44 states and 156 corporate groups</p>
+    <table>
+      <thead><tr><th scope="col">Counted in totals</th><th scope="col">Events</th><th scope="col">USD billion</th></tr></thead>
+      <tbody class="group">
+        <tr><th scope="rowgroup" colspan="3">By confidence</th></tr>
+        <tr><th scope="row">High (dual-source)</th><td>103</td><td>141.1</td></tr>
+        <tr><th scope="row">Medium (single primary source)</th><td>249</td><td>190.7</td></tr>
+      </tbody>
+      <tbody class="group">
+        <tr><th scope="rowgroup" colspan="3">By value class</th></tr>
+        <tr><th scope="row">Paid or reported spent</th><td></td><td>235.9</td></tr>
+        <tr><th scope="row">Announced budget</th><td></td><td>95.8</td></tr>
+      </tbody>
+      <tbody class="rule-top">
+        <tr class="total"><th scope="row">Total</th><td>352</td><td>331.8</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Nominal U.S. dollars, rounded. The ledger holds 409 observations in all, with 1,930 source citations and 283 logged exclusions.</p>
+  </aside>
+
+  <nav class="toc" aria-labelledby="toc-title">
+    <h2 id="toc-title">Contents</h2>
+    <ol><li><a href="#s1"><span class="n">1</span><span>Research question and measurement target</span></a></li><li><a href="#s2"><span class="n">2</span><span>Unit of observation</span></a></li><li><a href="#s3"><span class="n">3</span><span>Universe (inclusion criteria)</span></a></li><li><a href="#s4"><span class="n">4</span><span>Variables (see <code>source/schema.json</code> for types)</span></a></li><li><a href="#s5"><span class="n">5</span><span>Geographic allocation</span></a></li><li><a href="#s6"><span class="n">6</span><span>Value rules</span></a></li><li><a href="#s7"><span class="n">7</span><span>Verification standard</span></a></li><li><a href="#s8"><span class="n">8</span><span>Search protocol (coverage)</span></a></li><li><a href="#s9"><span class="n">9</span><span>Known limitations</span></a></li><li><a href="#changelog"><span class="n"></span><span>Changelog</span></a></li></ol>
+  </nav>
+
+<section id="s1"><h2><span class="num">1.</span> Research question and measurement target</h2>
+<p>The data set measures <strong>announced and completed investment events by Japanese-parented firms that are located in, or allocated to, a U.S. state</strong>. It is an event ledger. It is not a measure of foreign direct investment (FDI) stock, FDI flows, or balance-of-payments positions, which the Bureau of Economic Analysis (BEA) publishes only at the national level and, for employment, by state.</p>
+</section>
+<section id="s2"><h2><span class="num">2.</span> Unit of observation</h2>
+<p>One <strong>investment event</strong>: a distinct, publicly announced commitment or transaction by one investor group, at one location (greenfield, expansion, joint venture, real estate) or for one target company (acquisition, minority stake).</p>
+<ul>
+<li>A later announcement that restates or enlarges the same project is a new record that <code>supersedes</code> the earlier one. The latest revision supplies the gross value for a counted project. Its year allocations preserve the original announcement and assign later increases to their own years (section 6).</li>
+<li>Multi-state projects with a stated per-state split are split into one record per state. Without a stated split, the event is one record allocated by the rule in section 5, and <code>allocation_rule</code> says so.</li>
+</ul>
+</section>
+<section id="s3"><h2><span class="num">3.</span> Universe (inclusion criteria)</h2>
+<p>A record is in scope when <strong>all</strong> of the following hold:</p>
+<ol>
+<li><strong>Investor:</strong> the ultimate parent is headquartered in Japan, or a Japanese parent holds at least 10% of the voting power of the investing entity. The owner chose voting power, consistent with the <a href="https://www.oecd.org/en/publications/2025/03/oecd-benchmark-definition-of-foreign-direct-investment-fifth-edition_38a25baf/full-report/main-concepts-and-definitions-of-foreign-direct-investment_c3240e7d.html" target="_blank" rel="noopener">OECD benchmark on direct investment</a>. Joint ventures with non-Japanese partners qualify; record the Japanese share.</li>
+<li><strong>Date:</strong> first public announcement between 2014-01-01 and 2026-11-27 (the cutoff). Status is assessed as of the cutoff.</li>
+<li><strong>Size:</strong> total disclosed event value of <strong>at least USD 50 million</strong> at announcement. Events below the threshold that were in version 1 stay in the ledger with <code>below_threshold = 1</code> and are excluded from coverage claims, not from totals.</li>
+<li><strong>Kind:</strong> one of <code>greenfield</code>, <code>expansion</code>, <code>joint_venture</code>, <code>acquisition</code> (control of a U.S. company or purchase of a U.S. business unit), <code>minority_stake</code> (at least 10% of voting power and no controlling interest), <code>real_estate</code> (development or purchase of U.S. property).</li>
+<li><strong>Evidence:</strong> at least one verifiable <strong>primary source</strong> supporting the selected value (with value, date, location, and parent all documented) is required to count toward totals (section 7). Independent corroboration by a second publisher elevates a record from <code>medium</code> to <code>high</code> confidence. Records without a primary value source stay visible with <code>no primary value source</code> and contribute zero to totals.</li>
+</ol>
+<p>Excluded, and logged in <code>source/exclusions.csv</code> with the reason: portfolio stakes under 10%, debt financing, loans, venture-fund commitments without a named U.S. location, U.S. firms' investments in Japan, sales or offices without a disclosed capital amount, and rumours.</p>
+</section>
+<section id="s4"><h2><span class="num">4.</span> Variables (see <code>source/schema.json</code> for types)</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Variable definitions"><table class="vars"><thead><tr><th scope="col">Variable</th><th scope="col">Definition</th></tr></thead><tbody>
+<tr><th scope="row"><code>id</code></th><td>Stable slug: <code>&lt;state&gt;-&lt;parent&gt;-&lt;short&gt;-&lt;year&gt;</code> (lowercase), where <code>&lt;year&gt;</code> is the <code>announce_date</code> year. Ids published in version 1 (the <code>id</code> column of version 1 <code>data/japan_us_investment_records.csv</code>, frozen in <code>source/v1/records_v1.csv</code>) never change, so links and citations to them stay valid; they are exempt from the pattern, state-prefix and year checks even when they use uppercase, omit the year or end in a value. New ids that break the pattern are renamed before release, and every <code>supersedes</code> reference is updated with them.</td></tr>
+<tr><th scope="row"><code>parent_en</code>, <code>parent_ja</code></th><td>Ultimate Japanese parent. <code>parent_ja</code> is the official Japanese name from the company's own Japanese site (for example トヨタ自動車).</td></tr>
+<tr><th scope="row"><code>investing_entity</code></th><td>The U.S. or Japanese entity that made the investment.</td></tr>
+<tr><th scope="row"><code>target</code></th><td>Acquired company or business (acquisitions and stakes only).</td></tr>
+<tr><th scope="row"><code>partners</code></th><td>Non-Japanese co-investors, if any.</td></tr>
+<tr><th scope="row"><code>state_code</code>, <code>city</code>, <code>lat</code>, <code>lon</code></th><td>Location (section 5). City-level coordinates; <code>geo_precision</code> = <code>site</code>, <code>city</code>, <code>county</code> or <code>state</code>.</td></tr>
+<tr><th scope="row"><code>project_en</code>, <code>project_ja</code></th><td>Short description in English and natural, formal written Japanese.</td></tr>
+<tr><th scope="row"><code>sector_naics2</code></th><td>Two-digit North American Industry Classification System (NAICS) sector.</td></tr>
+<tr><th scope="row"><code>record_kind</code></th><td>Section 3, item 4.</td></tr>
+<tr><th scope="row"><code>value_usd_m</code></th><td>Event value in millions of U.S. dollars, nominal.</td></tr>
+<tr><th scope="row"><code>value_basis</code></th><td><code>announced_total</code> (planned project spending), <code>reported_cost</code> (spending a source says was made), <code>transaction_equity</code> (price paid for equity), <code>transaction_enterprise</code> (equity plus assumed debt), <code>undisclosed</code>. Use <code>transaction_equity</code> when both are given and record the other in <code>notes</code>.</td></tr>
+<tr><th scope="row"><code>value_qualifier</code></th><td><code>exact</code>, <code>at_least</code>, <code>about</code>, <code>up_to</code>.</td></tr>
+<tr><th scope="row"><code>orig_currency</code>, <code>orig_value_m</code>, <code>fx_rate</code>, <code>fx_date</code></th><td>When a source reports a currency other than U.S. dollars, convert at the Federal Reserve H.10 noon rate on the announcement date (or the nearest business day) and record all four.</td></tr>
+<tr><th scope="row"><code>jp_share_pct</code>, <code>jp_value_usd_m</code></th><td>Japanese ownership share of the event and the implied Japanese value (<code>jp_value_usd_m</code> = <code>value_usd_m</code> × <code>jp_share_pct</code> / 100), when disclosed. The percentage of the target bought in an acquisition or stake is not this share; it goes in <code>notes</code>. Both blank when unknown; never assumed.</td></tr>
+<tr><th scope="row"><code>announce_date</code></th><td>First public announcement (YYYY-MM-DD; YYYY-MM or YYYY when that is all the sources give, with <code>date_precision</code>).</td></tr>
+<tr><th scope="row"><code>status</code></th><td><code>announced</code>, <code>under_construction</code>, <code>operating</code> (facility producing or open), <code>closed_deal</code> (acquisition or stake completed), <code>canceled</code>, <code>withdrawn</code> (deal abandoned or blocked), <code>unconfirmed</code> (no source establishes status after announcement).</td></tr>
+<tr><th scope="row"><code>status_date</code>, <code>status_source</code></th><td>Date and URL of the latest evidence for <code>status</code>.</td></tr>
+<tr><th scope="row"><code>jobs_announced</code></th><td>Jobs announced, when given.</td></tr>
+<tr><th scope="row"><code>supersedes</code></th><td><code>id</code> of an earlier record this one restates.</td></tr>
+<tr><th scope="row"><code>original_year</code>, <code>year_allocations</code></th><td>First announcement year in the revision chain and a JSON object mapping credited years to amounts in millions of U.S. dollars. Only counted records carry allocations.</td></tr>
+<tr><th scope="row"><code>target_voting_pct</code>, <code>fund_investment</code></th><td>Source-verified voting power held after the transaction, and whether the investor is a fund. Equity percentage alone does not establish voting power.</td></tr>
+<tr><th scope="row"><code>value_class</code></th><td>The derived class is <code>announced budget</code> or <code>paid or reported spent</code> (section 6).</td></tr>
+<tr><th scope="row"><code>allocation_rule</code></th><td><code>site</code> (physical location) or <code>target_hq</code> (acquisition credited to the target's headquarters state).</td></tr>
+<tr><th scope="row"><code>below_threshold</code></th><td>1 when value is under USD 50 million.</td></tr>
+<tr><th scope="row"><code>sources</code></th><td>Each has <code>url</code>, <code>title</code>, <code>publisher</code>, <code>date</code>, <code>type</code> (<code>primary</code> or <code>secondary</code>), <code>supports</code> (subset of <code>value</code>, <code>date</code>, <code>location</code>, <code>parent</code>, <code>status</code>), and <code>archived_url</code> when available. <code>independent_supports</code> identifies the subset reviewed for original evidence. <code>supports</code> can also tag <code>jp_share</code> or <code>voting_power</code>.</td></tr>
+<tr><th scope="row"><code>confidence</code></th><td><code>high</code> (verified primary value source plus independent corroboration by at least one second publisher), <code>medium</code> (verified primary value source and all required fields documented, single independent source for value), <code>low</code> (no primary value source, failed voting-power check, or excluded on basis; kept for transparency and excluded from totals).</td></tr>
+<tr><th scope="row"><code>notes</code></th><td>Plain-language caveats a reader must see: Japanese share, phase structure, disagreement between sources, superseding history. Shown on the site.</td></tr>
+<tr><th scope="row"><code>notes_ja</code></th><td>Japanese translation of <code>notes</code>.</td></tr>
+</tbody></table></div>
+</section>
+<section id="s5"><h2><span class="num">5.</span> Geographic allocation</h2>
+<ul>
+<li><strong>Site events</strong> (<code>greenfield</code>, <code>expansion</code>, <code>joint_venture</code>, <code>real_estate</code>): the state of the physical site.</li>
+<li><strong>Company events</strong> (<code>acquisition</code>, <code>minority_stake</code>): the full value is credited to the state where the target was headquartered at announcement (<code>allocation_rule = target_hq</code>). The site offers a <strong>Greenfield only</strong> view that drops these records, because asset locations can span several states. Flag multistate acquisitions in the notes. For a carve-out with no standalone headquarters, use a documented headquarters of an acquired operating unit as a state-level proxy and omit the city. If no such location can be verified, retain the candidate outside totals. The owner chose this headquarters rule. The U.S. Bureau of Economic Analysis (BEA) generally attributes multistate acquisition expenditures to the state with the largest employment. <a href="https://www.bea.gov/sites/default/files/2023-06/iea-concepts-methods-2023.pdf#page=278" target="_blank" rel="noopener">BEA, Concepts and Methods, §33.17–33.18</a></li>
+<li>Multi-site greenfield programs without a per-state split: allocate to the main named site and say so in <code>notes</code>.</li>
+</ul>
+</section>
+<section id="s6"><h2><span class="num">6.</span> Value rules</h2>
+<ul>
+<li>Totals sum <code>value_usd_m</code> over records with <code>confidence</code> high or medium, <code>status</code> not <code>canceled</code> or <code>withdrawn</code>, and not superseded.</li>
+<li>The owner counts announced budgets alongside spending and transaction prices. The <code>announced budget</code> subtotal sums <code>announced_total</code>. The <code>paid or reported spent</code> subtotal sums <code>reported_cost</code>, <code>transaction_equity</code> and <code>transaction_enterprise</code>. The two add to the gross total. For closed deals use closing consideration when disclosed. When only an announced deal price is available, describe its basis and the status in the notes. A functioning site can still carry an announced budget, including future phases. Use <code>reported_cost</code> for documented expenditures and describe any difference in scope.</li>
+<li>Each cumulative checkpoint used to split years requires two independent publishers attesting to the amount, including a primary amount source, and evidence for the date. A repeated corporate release counts once. If an intermediate checkpoint is missing or fails review, retain the net increase across that interval in <code>unallocated_usd_m</code> whenever it spans multiple years. Resume verified year allocations after the next supported checkpoint. Annual figures exclude the reserve. The all-years total equals the sum of year allocations plus the reserve.</li>
+<li>The owner attributes the original amount to its original announcement year and assigns each revision’s increase to the revision year. The map and annual totals use the resulting <code>year_allocations</code>. A same-year revision stays in that year. A downward revision reduces the latest available prior allocations first so the sum matches the revised gross value. For example, $100 million in 2024 and a revision to $140 million in 2026 credit $100 million to 2024 and $40 million to 2026. The February 2026 figure for an earlier project enters the 2026 total only to the extent that it increases the previous value.</li>
+<li>Never use the value of a joint venture as the Japanese share. Record the full value, and record <code>jp_share_pct</code> when disclosed.</li>
+<li>No inflation adjustment in the ledger; the site reports nominal dollars.</li>
+<li><strong>Buyouts of remaining shares</strong> (a Japanese parent that already controls a U.S. company buys out the minority): <code>value_usd_m</code> is the price paid for the shares acquired in this event, never the whole-company equity value. If only the whole-company value is disclosed, record it in <code>notes</code>, compute the acquired share's value when the share is disclosed, and otherwise mark <code>value_basis = undisclosed</code>.</li>
+<li><strong>Contingent consideration</strong> (milestone or earn-out payments): <code>value_usd_m</code> is the upfront consideration plus any guaranteed deferred payments. The maximum contingent amount goes in <code>notes</code> ("up to USD X million including milestones"). <code>value_qualifier = up_to</code> is excluded from totals for acquisitions and minority stakes (contingent consideration ceilings); announced greenfield or expansion budget ceilings coded <code>up_to</code> may count when corroborated.</li>
+<li><strong>Foreign-domiciled targets:</strong> an acquisition of a company headquartered outside the United States is out of scope, even when it has large U.S. operations, unless the sources state a separately priced U.S. business unit; then that unit is in scope and allocated to the unit's U.S. headquarters state.</li>
+<li><strong>Transfers between Japanese owners:</strong> the sale of a U.S. asset or stake from one Japanese-parented owner to another brings no new Japanese capital into the United States, so it is out of scope and logged in exclusions with the reason "transfer between Japanese owners". The original Japanese investment stays in the ledger. A purchase from a non-Japanese seller is in scope even when a Japanese firm already holds part of the asset.</li>
+<li><strong>Investment funds:</strong> an investment by a fund counts only when the fund itself is at least 10% Japanese-owned (for example, SoftBank Vision Fund 2, wholly owned by SoftBank Group) and a source establishes at least 10% of the target’s voting power. The owner applies this same evidence requirement to all minority stakes. Without evidence of the minimum voting power, the ledger records <code>voting power under 10% or unverified</code>. Fund commitments without a named U.S. target are excluded.</li>
+</ul>
+</section>
+<section id="s7"><h2><span class="num">7.</span> Verification standard</h2>
+<ul>
+<li><strong>Primary source required:</strong> every counted record requires at least one verifiable primary source supporting the dollar value (such as a company release or investor-relations disclosure, a securities filing including Japanese timely disclosures 適時開示, a state or local government release, or a regulator decision), plus documented evidence for date, location, and parent ownership. Records supported only by secondary reporting stay visible with <code>no primary value source</code> and contribute zero to totals.</li>
+<li><strong>Dual-source corroboration bonus (<code>high</code> confidence):</strong> records whose exact value is independently confirmed by a second publisher with direct access to the figure (in addition to a primary source, with value, date, location, and parent independently verified) receive <code>high</code> confidence. Single-primary-source records receive <code>medium</code> confidence and still count toward headline totals. Financial reporting by two transaction parties qualifies when each independently reports the amount from its own records; a jointly authored release counts once, and syndication, translations, or articles merely citing a press release supply no second observation.</li>
+<li><strong>Same corporate group:</strong> parent companies, wholly owned subsidiaries, SEC filings or releases from the same corporate group, and joint releases involving that group count as one publisher (enforced mechanically by <code>canonical_publisher()</code> in <code>scripts/build_data.py</code>). For acquisitions, target-side filings count as an independent counterparty when filed before closing (such as a definitive merger proxy DEFM14A, Schedule 14D-9, or pre-closing 8-K) or as the target's standalone closing-date 8-K; post-closing quarterly reports (10-Q) filed after the target becomes a wholly owned subsidiary of the buyer count as the buyer's corporate group.</li>
+<li><strong>Government recitals:</strong> government financial reports (ACFR/CAFR), budgets, grant applications, legislative resolutions, or regional promotional brochures that restate a company's announced figure without an incentive contract, deed, or independent assessment supply no second observation.</li>
+<li><strong>Transaction advisers:</strong> counsel or financial advisers count only for the counterparty they represent (for example, seller's counsel alongside the buyer's disclosure), never alongside their own client, and require a formal deal announcement or filing rather than a staff biography page.</li>
+<li><strong>News relays:</strong> local or trade news that states a figure without naming an independent source, or quotes company officials, supplies no observation independent of that company's own disclosure.</li>
+<li><strong>Enforcement:</strong> <code>scripts/build_data.py</code> mechanically merges same-corporate-group publishers and joint releases; government recitals, transaction advisers, and news relays are enforced through manual inspection and <code>independent_supports</code> curation.</li>
+<li>At least one source must be primary, such as a company release or investor-relations disclosure, a filing (including Japanese timely disclosures, 適時開示), a state or local government release, or a regulator decision.</li>
+<li>Verify value, location, announcement date and parent separately. Add checked fields to <code>independent_supports</code> only after inspecting the document and its provenance. High confidence requires two independent sources for value, date and location. Medium requires independent corroboration for value and at least one independent source for every other required field. Explain discrepancies in notes in both languages.</li>
+<li>Record a genuine but unsuccessful value corroboration search under <code>source/search-log/</code> and set <code>single_source_searched</code> in the shard. The output gives the reason <code>single independent source</code>. A record with unfinished review gets <code>independence review pending</code> and contributes zero. Unpriced and superseded records retain their respective reasons.</li>
+<li>Open each newly cited URL and check its field support. Preserve archival links where available.</li>
+</ul>
+</section>
+<section id="s8"><h2><span class="num">8.</span> Search protocol (coverage)</h2>
+<p>For each state, and for acquisitions by year, researchers search and log in <code>source/search-log/</code>:</p>
+<ol>
+<li>The state economic development agency and governor's office news archive, 2014 to cutoff, for "Japan" and "Japanese".</li>
+<li>State Tokyo or Japan offices, where the state has one.</li>
+<li>JETRO (Japan External Trade Organization) and SelectUSA announcements.</li>
+<li>Japanese-language company disclosures and news (適時開示, 日本経済新聞, 日刊工業新聞) for 米国, 新工場, 買収.</li>
+<li>SEC EDGAR filings by U.S. targets (8-K, DEFM14A, SC TO) for Japanese acquirers.</li>
+<li>Trade and site-selection press (Site Selection, Area Development, Automotive News, local business journals).</li>
+<li>Wire and financial press (Reuters, Nikkei Asia, Bloomberg, AP).</li>
+</ol>
+<p>Record candidates in the ledger or in <code>source/exclusions.csv</code> with a reason. The dated files in <code>source/search-log/</code> describe searches completed, sources checked and gaps. Earlier research shards also retain their original search logs.</p>
+</section>
+<section id="s9"><h2><span class="num">9.</span> Known limitations</h2>
+<ul>
+<li>Announced values overstate realized spending; abandoned projects may never be publicly canceled.</li>
+<li>Small and private Japanese firms disclose less, so coverage near the USD 50 million threshold is less complete than for large events.</li>
+<li>Headquarters allocation of acquisitions concentrates value in headquarters states.</li>
+<li>Event values are not comparable to BEA FDI stock or flows.</li>
+</ul>
+</section>
+<section id="changelog" class=changelog><h2>Changelog</h2>
+<ul>
+<li><strong>Version 3.1, December 16, 2026.</strong> Completed the full independence audit across all 153 previously pending records (0 pending remaining), updated eligibility to a <strong>single verifiable primary source</strong> for headline totals with <strong>dual-source independent corroboration</strong> as the <code>high</code>-confidence bonus tier (aligned with event trackers like the China Global Investment Tracker), added mechanical corporate-group publisher merging in <code>build_data.py</code>, codified Section 7 rules on corporate groups, pre-closing vs. post-closing target filings, government recitals, transaction advisers, and news relays, and re-exported all downloadable datasets.</li>
+<li><strong>Version 3, December 7, 2026.</strong> Added field-level evidence review, voting-power checks, split-year allocation, distinct budget and expenditure classes, expanded reproduction files, and a revised search log. The 2026 cutoff and the target-headquarters allocation remain part of the series definition.</li>
+<li><strong>Version 2, November 28, 2026.</strong> Introduced the research shards, event schema, bilingual entries and downloadable tables.</li>
+</ul>
+</section>
+  </main>
+</div>
+</body>
+</html>

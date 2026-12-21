@@ -14,8 +14,8 @@ const workProjects = [
     kind: 'Interactive map',
     summary:
       'A state-by-state map of Japanese corporate investment: 67 records across 46 firm groups, $41.04 billion documented across 40 states and Washington, D.C.',
-    href: 'https://edg-r.github.io/japan-us-investment-map/',
-    external: true,
+    href: '/japan-us-investment-map/',
+    external: false,
   },
   {
     title: 'Pumping the Desert: Groundwater Irrigation in Morocco',
