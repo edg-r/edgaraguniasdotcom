@@ -37,6 +37,16 @@ npm run build
 npm run preview
 ```
 
+## Arrange the photographs
+
+Double-click `Arrange Photos.command` in Finder, or run:
+
+```bash
+npm run arrange
+```
+
+This opens the photo table in the browser, on this Mac only. Drag prints to move them, turn them, change what lies on top, add photographs (JPEG, PNG, HEIC, WebP) or take them off, separately for desktop and phone. **Save** writes `src/photo-layout.json` and prepares the pictures in `public/images/gallery/`. It does not publish: the site changes when those files are committed and pushed. It needs macOS and `cwebp` (`brew install webp`), and is not part of the built site.
+
 ## Validate the project
 
 The repository includes the checks used by the GitHub Pages build:
@@ -52,12 +62,15 @@ The production build renders the page to HTML so the hero can paint before JavaS
 ```text
 src/
   App.jsx          Scroll story and page composition
-  PhotoTable.jsx   Photographs and where they lie on the table
+  PhotoTable.jsx   The photo table section
+  photo-layout.json  Which photographs are on the table and where; written by arrange mode
+  photoPlacement.js  How far a print may hang off the table
   photoTableMotion.js  Falling, dragging, picking up, turning, and dropping prints
   photoPaper.js    How a stiff print tips up and pushes on the prints above it
   photoTableGL.js  Draws the bent prints with WebGL2
   styles.css       Typography, layout, responsive rules, and transitions
   main.jsx         Preact entry point
+arrange/           Arrange mode, a local tool that is never published
 public/images/     Optimized user-supplied photography and visual references
 source-images/     Full-resolution originals; scripts/optimize-images.sh encodes them into public/images/
 .github/workflows/ GitHub Pages deployment workflow

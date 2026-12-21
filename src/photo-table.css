@@ -67,6 +67,12 @@
   box-shadow: none;
 }
 
+/* Nothing on them is painted, so they need no graphics memory of their own. */
+.is-gl .print-card,
+.is-gl .print-shadow {
+  will-change: auto;
+}
+
 /* Clear buttons must not make the page longer while prints fall. */
 .is-raining .photo-table {
   overflow: clip;
@@ -133,7 +139,7 @@
 .photo-table {
   --table-w: 100vw;
   --table-h: calc(max(100svh, 34rem) - var(--table-header));
-  --print: min(var(--table-w) * 0.25, var(--table-h) * 0.47);
+  --print: calc(min(var(--table-w) * 0.25, var(--table-h) * 0.47) * var(--wide-size, 1));
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -154,7 +160,7 @@
 /* photoTableMotion.js picks its scatter with this same query. */
 @media (max-aspect-ratio: 1/1) {
   .photo-table {
-    --print: min(var(--table-w) * 0.52, var(--table-h) * 0.29);
+    --print: calc(min(var(--table-w) * 0.52, var(--table-h) * 0.29) * var(--tall-size, 1));
   }
 
   .print {

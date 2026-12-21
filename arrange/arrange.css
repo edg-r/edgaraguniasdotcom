@@ -1,0 +1,437 @@
+:root {
+  --paper: #f5f1e8; /* the site's own off-white, like a print's border */
+  --soft: rgb(245 241 232 / 66%);
+  --line: rgb(245 241 232 / 16%);
+  --table: #1f1e1c;
+  --pencil: #ffd23f;
+  color: var(--paper);
+  background: #000;
+  font: 14px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+  accent-color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+h1 {
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+button,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: rgb(245 241 232 / 48%);
+}
+
+button:disabled {
+  color: rgb(245 241 232 / 36%);
+  cursor: default;
+}
+
+button[aria-pressed='true'],
+.is-main:not(:disabled) {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: #000;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pencil);
+  outline-offset: 2px;
+}
+
+.note {
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.opening {
+  padding: 32px;
+}
+
+.desk {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 312px;
+  height: 100vh;
+  min-height: 460px;
+}
+
+header {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+}
+
+.switch {
+  display: flex;
+  margin-left: 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.switch button {
+  border-color: transparent;
+}
+
+.status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-right: 8px;
+  color: var(--soft);
+  text-align: right;
+}
+
+.status.is-dirty {
+  color: var(--paper);
+}
+
+.status.is-dirty::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pencil);
+  content: '';
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 20px 14px;
+}
+
+.room {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.screen {
+  position: relative;
+  overflow: hidden;
+}
+
+.screen-inner {
+  transform-origin: 0 0;
+}
+
+.screen iframe {
+  display: block;
+  border: 0;
+  background: #000;
+}
+
+.screen.is-wide {
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* A phone, with room above and below for the bars its browser shows. */
+.is-tall .screen-inner {
+  padding: 50px 12px 66px;
+  border: 1px solid rgb(245 241 232 / 34%);
+  border-radius: 54px;
+  background: #0d0d0d;
+}
+
+.is-tall iframe {
+  margin: -1px;
+}
+
+.is-tall .screen-inner::before,
+.is-tall .screen-inner::after {
+  position: absolute;
+  left: 50%;
+  border-radius: 99px;
+  background: rgb(245 241 232 / 14%);
+  transform: translateX(-50%);
+  content: '';
+}
+
+.is-tall .screen-inner::before {
+  top: 17px;
+  width: 92px;
+  height: 18px;
+}
+
+.is-tall .screen-inner::after {
+  bottom: 17px;
+  width: 300px;
+  height: 32px;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin-top: 14px;
+}
+
+.gap {
+  flex: 1;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 10px;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+aside {
+  min-height: 0;
+  padding: 0 20px 20px 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+aside[inert] {
+  opacity: 0.35;
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 0 0 22px;
+}
+
+.card + .card {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 11px 6px 11px 13px;
+  border-radius: 6px;
+  background: var(--table);
+}
+
+.message p {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.message.is-error {
+  box-shadow: inset 3px 0 var(--pencil);
+}
+
+.message button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: auto 1fr 3.2em;
+  align-items: center;
+  gap: 12px;
+}
+
+.turn input {
+  width: 100%;
+  min-width: 0;
+}
+
+.turn output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.orders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.alt {
+  display: grid;
+  gap: 6px;
+}
+
+textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--table);
+  line-height: 1.35;
+  resize: vertical;
+}
+
+textarea[aria-invalid='true'] {
+  border-color: var(--pencil);
+}
+
+textarea::placeholder {
+  color: rgb(245 241 232 / 40%);
+}
+
+.alt + .note {
+  margin-top: -5px;
+}
+
+.note.is-needed {
+  color: var(--paper);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checks {
+  display: grid;
+  gap: 2px;
+}
+
+.checks button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  text-align: left;
+  white-space: normal;
+}
+
+.checks button:hover {
+  background: var(--table);
+}
+
+.checks img {
+  flex: none;
+  width: 54px;
+  height: 38px;
+  object-fit: contain;
+}
+
+/* Small prints with the same paper border as on the table. */
+.tray ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.tray li {
+  text-align: center;
+}
+
+.tray li button {
+  min-height: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--paper);
+  line-height: 0;
+  cursor: grab;
+}
+
+.tray li img {
+  max-width: 100%;
+  max-height: 82px;
+}
+
+.choose {
+  justify-self: start;
+}
+
+@media (max-width: 900px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr) 264px;
+  }
+
+  h1 {
+    display: none;
+  }
+
+  .switch {
+    margin-left: 0;
+  }
+}
+
+/* Straight is in the middle, so the track is one color and marks the middle. */
+.turn input {
+  height: 24px;
+  margin: 0;
+  background:
+    linear-gradient(var(--soft), var(--soft)) 50% 50% / 1px 12px no-repeat,
+    linear-gradient(var(--line), var(--line)) 50% 50% / 100% 2px no-repeat;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: grab;
+}
+
+.turn input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper);
+  -webkit-appearance: none;
+}

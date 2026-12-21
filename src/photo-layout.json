@@ -1,0 +1,107 @@
+{
+  "prints": [
+    {
+      "id": "img-5760",
+      "alt": "A black-and-white photograph of a crenellated stone castle wall",
+      "wide": [12, 19, -9],
+      "tall": [25, 11, -7]
+    },
+    {
+      "id": "img-4896",
+      "alt": "Sunlight and shadow across a corrugated awning beneath a row of windows",
+      "wide": [54, 17, 4],
+      "tall": [74, 11, 5]
+    },
+    {
+      "id": "img-0245",
+      "alt": "A blurred black-and-white photograph of a couple kissing in a crowd at night",
+      "portrait": true,
+      "wide": [91, 31, 8],
+      "tall": [18, 31, 5]
+    },
+    {
+      "id": "img-5790",
+      "alt": "A suspension bridge across a river at dusk, with two people sitting on the dark shore",
+      "wide": [33, 82, 7],
+      "tall": [27, 93, -6]
+    },
+    {
+      "id": "img-9576",
+      "alt": "White confetti falling over a crowd, seen from above",
+      "wide": [89, 81, -11],
+      "tall": [78, 42, 9]
+    },
+    {
+      "id": "img-3320",
+      "alt": "The sun setting behind silhouetted buildings under a web of tram wires",
+      "wide": [33, 18, -3],
+      "tall": [57, 25, -4]
+    },
+    {
+      "id": "img-6036",
+      "alt": "A person walking through an airport hall carrying a jacket and a bag",
+      "portrait": true,
+      "wide": [9, 65, -6],
+      "tall": [19, 55, -6]
+    },
+    {
+      "id": "img-6028",
+      "alt": "A traveler walking past a yellow airport sign for the baggage hall and arrivals, with a light leak on the left of the frame",
+      "wide": [54, 84, -5],
+      "tall": [26, 70, 6]
+    },
+    {
+      "id": "img-8009",
+      "alt": "A black-and-white photograph of an ornate carved stone pavilion roof seen from below",
+      "wide": [82, 54, -4],
+      "tall": [50, 41, 3]
+    },
+    {
+      "id": "img-6038",
+      "alt": "A man on a moving walkway holding a folded newspaper behind his back",
+      "wide": [74, 20, 9],
+      "tall": [75, 60, -5]
+    },
+    {
+      "id": "img-4901",
+      "alt": "A red-and-white traffic mirror on a brick wall reflecting a sunlit street",
+      "wide": [73, 83, 7],
+      "tall": [76, 92, 7]
+    },
+    {
+      "id": "img-5182",
+      "alt": "A windmill beside a canal under a clear pale sky",
+      "portrait": true,
+      "wide": [45, 52, 5],
+      "tall": [50, 65, 4]
+    },
+    {
+      "id": "img-6555",
+      "alt": "A person holding pink cotton candy in front of their face",
+      "wide": [63, 51, -7],
+      "tall": [36, 82, -4]
+    },
+    {
+      "id": "img-0527",
+      "alt": "A lone rider on horseback crossing a field of yellow wildflowers in front of dark trees",
+      "wide": [25, 50, 4],
+      "tall": [76, 75, 5]
+    }
+  ],
+  "tallPile": [
+    "img-5760",
+    "img-4896",
+    "img-0245",
+    "img-5790",
+    "img-9576",
+    "img-3320",
+    "img-6036",
+    "img-6028",
+    "img-8009",
+    "img-6038",
+    "img-4901",
+    "img-5182",
+    "img-6555",
+    "img-0527"
+  ]
+}

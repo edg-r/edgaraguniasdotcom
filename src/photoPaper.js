@@ -64,7 +64,9 @@ export function shapeSheet(sheet, now) {
   sheet.hinge = -extent(sheet, sheet.tipX, sheet.tipY);
   sheet.span = -2 * sheet.hinge;
   const step = sheet.span / CURVE_STEPS;
-  for (let i = 1; i <= CURVE_STEPS; i += 1) {
+  // Lying flat, square to the table: the mesh is then plain arithmetic.
+  sheet.level = sheet.tip <= 0.0005 && Math.abs(sheet.bow) <= 0.0005 && !now.rx && !now.ry;
+  for (let i = 1; i <= CURVE_STEPS && !sheet.level; i += 1) {
     const angle = sheet.tip * slope((i - 0.5) / CURVE_STEPS);
     curveX[i] = curveX[i - 1] + Math.cos(angle) * step;
     curveZ[i] = curveZ[i - 1] + Math.sin(angle) * step;
@@ -152,6 +154,23 @@ export function buildMesh(sheet, x, y, length, lift) {
   const { mesh, cells, halfW, halfH } = sheet;
   let o = 0;
   let top = 0;
+  if (sheet.level) {
+    const [c, , , s] = sheet.turn;
+    for (let j = 0; j <= cells[1]; j += 1) {
+      const v = ((j / cells[1]) * 2 * halfH - halfH) * length;
+      for (let i = 0; i <= cells[0]; i += 1) {
+        const u = ((i / cells[0]) * 2 * halfW - halfW) * length;
+        mesh[o] = x + c * u - s * v;
+        mesh[o + 1] = y + s * u + c * v;
+        mesh[o + 2] = lift;
+        mesh[o + 3] = mesh[o + 4] = 0;
+        mesh[o + 5] = 1;
+        o += 6;
+      }
+    }
+    sheet.top = Math.max(0, lift);
+    return;
+  }
   for (let j = 0; j <= cells[1]; j += 1) {
     const v = (j / cells[1]) * 2 * halfH - halfH;
     for (let i = 0; i <= cells[0]; i += 1) {
@@ -187,6 +206,16 @@ export function buildShadow(sheet, x, y, length, lift, groundAt) {
     for (let i = 0; i <= shadowCells[0]; i += 1) {
       const u = ((i / shadowCells[0]) * 2 - 1) * (halfW + margin);
       const edgeU = clamp(u, -halfW, halfW);
+      if (sheet.level && !groundAt) {
+        shadow[o] = x + (u * c - v * s) * length;
+        shadow[o + 1] = y + (u * s + v * c) * length;
+        shadow[o + 2] = 0;
+        shadow[o + 3] = u;
+        shadow[o + 4] = v;
+        shadow[o + 5] = Math.max(0, lift);
+        o += 6;
+        continue;
+      }
       // The margin spreads flat from the edge of the paper, however it bends.
       const p = surface(sheet, edgeU, edgeV);
       const px = x + (p[0] + (u - edgeU) * c - (v - edgeV) * s) * length;

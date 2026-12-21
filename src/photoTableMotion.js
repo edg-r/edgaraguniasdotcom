@@ -29,15 +29,19 @@ import {
   shapeSheet,
   surface,
 } from './photoPaper.js';
+import { MAX_REST_ANGLE, pileFor, restSpot } from './photoPlacement.js';
 import { createRenderer } from './photoTableGL.js';
 
 const LIFT = 0.11; // height of one unit of lift, as a share of the print
 const DROP_EVERY = 0.1; // seconds between one print entering and the next
+const DROP_ALL = 2.3; // and most between the first and the last, however many there are
+const START_WITH = 12; // pictures to have before the first print drops
+const PATIENCE = 2.5; // seconds to wait for one late picture before going past it
+const REACH = 2; // how many prints up the pile a raised one can lift
 const GLIDE = 8; // how quickly a released print stops, per second
 const SKID = 14; // and one that has just dropped onto the table
 const WEIGHT = 45; // how hard a raised side falls, radians per second squared
 const MAX_SPEED = 1500;
-const MAX_REST_ANGLE = 14;
 const HOLD_MS = 190; // a finger resting this long lifts the print
 const DIM_Z = 1000;
 const DIM = 0.76;
@@ -59,7 +63,8 @@ const seeded = (seed) => {
   };
 };
 
-export function createPhotoTable(panel, data, onHeld) {
+export function createPhotoTable(panel, layout, onHeld) {
+  const data = layout.prints;
   const table = panel.querySelector('.photo-table');
   const canvas = panel.querySelector('.table-canvas');
   const dim = panel.querySelector('.table-dim');
@@ -106,7 +111,13 @@ export function createPhotoTable(panel, data, onHeld) {
     slid: 0,
     load: null,
   }));
-  const pile = [...prints];
+  // Landscape and portrait screens may stack the prints differently.
+  const pileOf = (tall) => pileFor(layout, tall).map((id) => prints.find((print) => print.data.id === id));
+  let piledTall = tallQuery.matches;
+  const pile = pileOf(piledTall);
+  // In a deep pile a landing moves each of its many neighbors less.
+  const hush = Math.min(1, 14 / prints.length);
+  const dropEvery = Math.min(DROP_EVERY, DROP_ALL / Math.max(1, prints.length - 1));
 
   const size = { w: 0, h: 0, left: 0, top: 0, print: 0, tall: false, viewW: 0, viewH: 0 };
   let held = null;
@@ -133,22 +144,11 @@ export function createPhotoTable(panel, data, onHeld) {
 
   // Geometry ---------------------------------------------------------------
 
-  // Half the space the print covers once turned.
-  const halfBox = (print, angle) => {
-    const w = (print.portrait ? CARD_RATIO : 1) * size.print;
-    const h = (print.portrait ? 1 : CARD_RATIO) * size.print;
-    const c = Math.abs(Math.cos(radians(angle)));
-    const s = Math.abs(Math.sin(radians(angle)));
-    return { w: (w * c + h * s) / 2, h: (w * s + h * c) / 2 };
-  };
-
-  // A print may hang off the sides a little, but always with plenty left to
-  // grab, and never over the heading.
   const setRest = (print, x, y, angle) => {
-    print.tr = clamp(angle, -MAX_REST_ANGLE, MAX_REST_ANGLE);
-    const half = halfBox(print, print.tr);
-    print.tx = clamp(x, half.w * 0.5, size.w - half.w * 0.5);
-    print.ty = clamp(y, Math.min(half.h, size.h / 2), size.h - half.h * 0.5);
+    const spot = restSpot(print.portrait, x, y, angle, size);
+    print.tx = spot.x;
+    print.ty = spot.y;
+    print.tr = spot.r;
   };
 
   const heldLength = (print) => {
@@ -231,6 +231,18 @@ export function createPhotoTable(panel, data, onHeld) {
   const raise = (print) => {
     pile.splice(pile.indexOf(print), 1);
     pile.push(print);
+    stack();
+  };
+
+  // The screen was turned: take up the other pile order, with anything the
+  // visitor has moved left on top. Not while a print is on the move.
+  const repile = () => {
+    if (piledTall === size.tall || queue || held || gesture || prints.some((print) => print.emerging)) return;
+    const from = pileOf(piledTall);
+    const to = pileOf(size.tall);
+    piledTall = size.tall;
+    if (to.every((print, i) => print === from[i])) return;
+    pile.splice(0, pile.length, ...to.filter((print) => !print.moved), ...pile.filter((print) => print.moved));
     stack();
   };
 
@@ -338,7 +350,7 @@ export function createPhotoTable(panel, data, onHeld) {
       const distance = Math.hypot(dx, dy) || 1;
       const near = 1 - distance / (size.print * 0.95);
       if (near <= 0) continue;
-      const push = near * strength;
+      const push = near * strength * hush;
       other.speed.x += (dx / distance) * push;
       other.speed.y += (dy / distance) * push;
       other.speed.r += (dx > 0 ? 1 : -1) * push * 0.14;
@@ -870,9 +882,9 @@ export function createPhotoTable(panel, data, onHeld) {
     const side = print.index % 2 ? 1 : -1;
     print.fall = {
       t: 0,
-      // These differ by less than DROP_EVERY, so the prints land in the order
+      // These differ by less than dropEvery, so the prints land in the order
       // they left and the pile needs no reshuffling.
-      time: any(0.49, 0.57),
+      time: any(0.53 - 0.4 * dropEvery, 0.53 + 0.4 * dropEvery),
       height: any(0.9, 1.15) * size.print,
       from: any(-0.3, 0.3),
       slideX: any(-9, 9),
@@ -936,7 +948,10 @@ export function createPhotoTable(panel, data, onHeld) {
   const launch = () => {
     if (!queue) return;
     if (queue.length && clock >= nextDrop) {
-      const i = queue.findIndex((print) => print.ready);
+      // Strictly in order, so the pile comes out as arranged even while the
+      // pictures are still arriving.
+      const i = queue[0].ready ? 0
+        : clock - nextDrop > PATIENCE ? queue.findIndex((print) => print.ready) : -1;
       if (i >= 0) {
         const [print] = queue.splice(i, 1);
         print.waiting = false;
@@ -945,15 +960,17 @@ export function createPhotoTable(panel, data, onHeld) {
         raise(print);
         const hand = gesture?.dragging ? gesture.print : held;
         if (hand && !hand.emerging) raise(hand);
-        nextDrop = Math.max(clock - DROP_EVERY / 2, nextDrop) + DROP_EVERY;
+        nextDrop = Math.max(clock - dropEvery / 2, nextDrop) + dropEvery;
       }
     }
     if (!queue.length && !prints.some((print) => print.fall)) queue = null;
   };
 
   const maybeDrop = () => {
-    if (!inView || queue || !paper() || !prints.every((print) => print.waiting && print.ready)) return;
-    queue = [...prints];
+    if (!inView || queue || !paper() || !prints.every((print) => print.waiting)) return;
+    if (!pileOf(size.tall).slice(0, START_WITH).every((print) => print.ready)) return;
+    repile();
+    queue = [...pile];
     nextDrop = clock;
     wake();
   };
@@ -1338,6 +1355,9 @@ export function createPhotoTable(panel, data, onHeld) {
       const lowers = onTable && raised.length
         ? raised.filter((lower) => overlaps(lower, print, size.print, 0))
         : [];
+      // A raised print lifts what lies on it, and that a little more, but the
+      // weight of a deep pile keeps the rest flat.
+      print.reach = lowers.length ? 1 + Math.min(...lowers.map((lower) => lower.reach)) : 0;
       if (!print.awake && !lowers.length && !print.wasOver && !print.dirty) continue;
       if (dt > 0 && !print.fall && (print.awake || lowers.length)) {
         if (paper()) bend(print, lowers, dt);
@@ -1357,7 +1377,7 @@ export function createPhotoTable(panel, data, onHeld) {
       print.dirty = true;
       print.flat = sheet.tip < 0.002 && Math.abs(sheet.bow) < 0.002 && now.l < 0.01 && now.p < 0.001 &&
         Math.abs(now.rx) + Math.abs(now.ry) < 0.05;
-      if (onTable && !print.flat) raised.push(print);
+      if (onTable && !print.flat && print.reach < REACH) raised.push(print);
 
       // Where the pointer holds the paper, as bent, from the print's center.
       if (print.mode === 'drag' && gesture?.print === print) {
@@ -1379,6 +1399,7 @@ export function createPhotoTable(panel, data, onHeld) {
     const steps = Math.max(1, Math.ceil(elapsed * 240));
     look();
     launch();
+    repile();
 
     for (const print of prints) {
       if (!print.awake || print.waiting) continue;
@@ -1454,9 +1475,10 @@ export function createPhotoTable(panel, data, onHeld) {
     for (const print of prints) print.dirty = true;
   };
 
-  // Hand the thumbnails over one at a time, well before they are needed.
+  // Hand each thumbnail over as it arrives, usually well before it is needed.
   const loadThumbs = async () => {
     const mine = renderer;
+    let turnToUpload = Promise.resolve();
     await Promise.all(prints.map(async (print) => {
       const { img } = print;
       if (!img.complete || !img.naturalWidth) {
@@ -1467,17 +1489,20 @@ export function createPhotoTable(panel, data, onHeld) {
         });
       }
       await img.decode?.().catch(() => {});
+      // One to a frame, so prints can already be falling meanwhile.
+      const upload = turnToUpload.then(async () => {
+        if (disposed || renderer !== mine) return;
+        if (img.naturalWidth) mine.setThumb(print.index, img);
+        print.ready = true;
+        print.awake = true;
+        maybeDrop();
+        await new Promise((resolve) => { requestAnimationFrame(resolve); });
+      });
+      turnToUpload = upload;
+      await upload;
     }));
-    for (const print of prints) {
-      if (disposed || renderer !== mine) return;
-      if (print.img.naturalWidth) mine.setThumb(print.index, print.img);
-      print.ready = true;
-      print.awake = true;
-      await new Promise((resolve) => { window.setTimeout(resolve, 0); });
-    }
     if (disposed || renderer !== mine) return;
     if (reduce) showAll();
-    else maybeDrop();
     wake();
   };
 

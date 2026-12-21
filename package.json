@@ -7,7 +7,8 @@
     "sync:tidepool": "node scripts/sync-tidepool.mjs",
     "dev": "node scripts/sync-tidepool.mjs --if-missing && vite",
     "build": "node scripts/sync-tidepool.mjs && vite build && node scripts/prerender.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "arrange": "node arrange/server.mjs"
   },
   "dependencies": {
     "preact": "11.3.0",

@@ -1,0 +1,95 @@
+html {
+  min-width: 0;
+  scroll-snap-type: none;
+  scrollbar-width: none;
+}
+
+body {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Marks are in yellow grease pencil, as on a contact sheet. Their thickness
+   and the size of the handle stay the same however far the table is zoomed. */
+.is-arranging {
+  --pencil: #ffd23f;
+  --px: calc(1px / var(--zoom));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.is-arranging .print-card {
+  touch-action: none;
+}
+
+.is-arranging .print-card:active {
+  cursor: grabbing;
+}
+
+.is-arranging .print-card:focus-visible {
+  outline: none;
+}
+
+.marks {
+  position: absolute;
+  z-index: 50;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  outline: calc(2.5 * var(--px)) solid var(--pencil);
+  outline-offset: calc(2 * var(--px));
+}
+
+.mark-turn {
+  position: absolute;
+  bottom: calc(100% + 14 * var(--px));
+  left: 50%;
+  width: calc(18 * var(--px));
+  height: calc(18 * var(--px));
+  margin-left: calc(-9 * var(--px));
+  border: calc(2.5 * var(--px)) solid var(--pencil);
+  border-radius: 50%;
+  background: #1a1917;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.mark-turn:active {
+  background: var(--pencil);
+  cursor: grabbing;
+}
+
+/* A larger area to catch, and the line that ties the handle to its print. */
+.mark-turn::before {
+  position: absolute;
+  inset: calc(-10 * var(--px));
+  content: '';
+}
+
+.mark-turn::after {
+  position: absolute;
+  top: calc(100% + 2 * var(--px));
+  left: 50%;
+  width: calc(2 * var(--px));
+  height: calc(11 * var(--px));
+  margin-left: calc(-1 * var(--px));
+  background: var(--pencil);
+  content: '';
+}
+
+.guide {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--pencil), var(--pencil)) 50% 0 / calc(1.25 * var(--px)) 100% no-repeat,
+    linear-gradient(var(--pencil), var(--pencil)) 0 50% / 100% calc(1.25 * var(--px)) no-repeat;
+  opacity: 0.32;
+}
