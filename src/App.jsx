@@ -214,7 +214,7 @@ function WorkCarousel() {
   const [order, setOrder] = useState(() => workProjects.map((_, i) => i));
   const [playing, setPlaying] = useState(true);
   const afterOrder = useRef(null);
-  const slide = useRef({ raf: 0, order, slot: 0, holdUntil: 0 }).current;
+  const slide = useRef({ moves: null, order, slot: 0, holdUntil: 0 }).current;
   slide.order = order;
 
   useLayoutEffect(() => {
@@ -225,8 +225,10 @@ function WorkCarousel() {
 
   const measure = () => {
     const list = listRef.current;
-    const step = list.children[1].offsetLeft - list.children[0].offsetLeft;
-    const gap = step - list.children[0].offsetWidth;
+    // Card widths are fractional, so whole-pixel offsets would drift.
+    const first = list.children[0].getBoundingClientRect();
+    const step = list.children[1].getBoundingClientRect().left - first.left;
+    const gap = step - first.width;
     return {
       list,
       step,
@@ -258,7 +260,7 @@ function WorkCarousel() {
   };
 
   const go = (direction) => {
-    if (slide.raf || slide.touching) return;
+    if (slide.moves || slide.touching) return;
     const from = direction > 0 ? 0 : 1;
     seat(from, (list, step) => {
       const start = from * step;
@@ -269,31 +271,37 @@ function WorkCarousel() {
         return;
       }
       slide.slot = from + direction;
-      // Snapping would fight the per-frame position.
+      // Jump to the end, then glide the cards in from where they were. A
+      // transform runs on the compositor: subpixel, and free of page work.
+      // Snapping measures transformed boxes, so it waits until the glide ends.
       list.style.scrollSnapType = 'none';
-      let began = 0;
-      const frame = (now) => {
-        began ||= now;
-        const t = Math.min(1, (now - began) / WORK_SLIDE);
-        const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
-        list.scrollLeft = start + (end - start) * eased;
-        if (t < 1) {
-          slide.raf = requestAnimationFrame(frame);
-          return;
-        }
-        slide.raf = 0;
+      const before = list.children[0].getBoundingClientRect().left;
+      list.scrollLeft = end;
+      const shift = before - list.children[0].getBoundingClientRect().left;
+      slide.moves = Array.from(list.children, (card) =>
+        card.animate(
+          [{ transform: `translate3d(${shift}px, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+          { duration: WORK_SLIDE, easing: 'cubic-bezier(0.6, 0, 0.2, 1)' },
+        ),
+      );
+      slide.moves[0].onfinish = () => {
+        slide.moves = null;
         list.style.scrollSnapType = '';
+        // The cards moved without a scroll; previews drop their cached position.
+        list.dispatchEvent(new Event('scroll'));
         settle();
       };
-      slide.raf = requestAnimationFrame(frame);
     });
   };
 
   const stopSlide = () => {
-    if (!slide.raf) return;
-    cancelAnimationFrame(slide.raf);
-    slide.raf = 0;
-    listRef.current.style.scrollSnapType = '';
+    if (!slide.moves) return;
+    const list = listRef.current;
+    const left = new DOMMatrix(getComputedStyle(list.children[0]).transform).m41;
+    for (const move of slide.moves) move.cancel();
+    slide.moves = null;
+    list.scrollLeft -= left;
+    list.style.scrollSnapType = '';
   };
 
   useEffect(() => {
@@ -303,9 +311,9 @@ function WorkCarousel() {
       slide.holdUntil = Math.max(slide.holdUntil, performance.now() + ms);
     };
     const onScroll = () => {
-      if (slide.raf) return;
+      if (slide.moves) return;
       clearTimeout(idle);
-      idle = setTimeout(() => !slide.raf && !slide.touching && settle(), 180);
+      idle = setTimeout(() => !slide.moves && !slide.touching && settle(), 180);
     };
     const onPointerMove = (e) => {
       if (e.pointerType !== 'touch') hold(6000);
