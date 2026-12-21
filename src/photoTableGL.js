@@ -4,7 +4,11 @@
 // decides what covers what, sheets can press together without flickering or
 // cutting through each other; depth only sorts a sheet against itself.
 
-
+// The matte paper of a print in the hand. Turn these two up or down together or
+// alone; 0 takes that part away.
+const TOOTH = 1; // relief of the paper surface
+const SHEEN = 1; // soft light that crosses the paper as it is turned
+const TOOTH_TILES = 7; // repeats of the relief along a print: more is finer
 
 const MAX_PIXELS = 9e6;
 
@@ -31,7 +35,9 @@ uniform vec2 uHalf;
 ${VIEW}
 out vec3 vNormal;
 out vec2 vPaper;
+out vec3 vAt;
 void main() {
+  vAt = aAt;
   vNormal = aNormal;
   vPaper = aCell * uHalf;
   gl_Position = view(aAt);
@@ -41,12 +47,24 @@ void main() {
 // from the viewer picks up light or shade, so the photographs keep their color.
 // Light is added in the room left below white, so it never burns a photograph
 // or its border out.
+//
+// In the hand (uMatte) the surface of the paper shows too. Its relief is a small
+// field of slopes fixed to the sheet, which tilt the normal: they catch the lamp
+// on one side and lose it on the other, more or less as the print is turned. The
+// slopes average to flat in the smaller mip levels, so the relief fades by itself
+// where the screen is too coarse to show it.
 const SHEET_FRAG = `#version 300 es
 precision highp float;
 in vec3 vNormal;
 in vec2 vPaper;
+in vec3 vAt;
 uniform vec2 uHalf;
 uniform vec2 uCrop;
+uniform vec3 uEye;
+uniform vec3 uRight;    // the sheet's own right and down, on the table
+uniform vec3 uDown;
+uniform float uMatte;   // 0 on the table, 1 in the hand
+uniform sampler2D uTooth;
 uniform float uLength;
 uniform float uSharp;
 uniform float uSolid;
@@ -55,6 +73,24 @@ uniform sampler2D uFull;
 out vec4 color;
 const vec3 LIGHT = normalize(vec3(-0.27, -0.42, 1.0));
 const vec3 SHINE = normalize(vec3(-0.2, -0.3, 1.0));
+
+// Two copies at odds in angle and size, so that no repeat can be seen.
+vec2 tooth() {
+  const mat2 ASKEW = mat2(0.602, 0.454, -0.454, 0.602);
+  vec2 at = vPaper * float(${TOOTH_TILES});
+  vec2 fine = texture(uTooth, at).rg - 0.5;
+  vec2 broad = texture(uTooth, ASKEW * at + 0.37).rg - 0.5;
+  return fine + broad * ASKEW;
+}
+
+// Matte paper scatters the lamp, so its sheen is a wide, dim pool. The lamp and
+// the eye are both near, which is what makes the pool travel over a turning print.
+float pool(vec3 n) {
+  vec3 eye = normalize(uEye - vAt);
+  vec3 lamp = normalize(uEye + vec3(LIGHT.xy / LIGHT.z, 0.0) * uEye.z - vAt);
+  return pow(max(0.0, dot(n, normalize(eye + lamp))), 24.0);
+}
+
 void main() {
   vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec2 edge = uHalf - abs(vPaper);
@@ -77,7 +113,16 @@ void main() {
   float bent = 1.0 - n.z;
   float gloss = pow(max(0.0, dot(n, SHINE)), 70.0) * smoothstep(0.004, 0.05, bent);
   base *= shade;
-  base += (1.0 - base) * (base * extra + gloss * 0.15);
+  base += (1.0 - base) * (base * extra + gloss * 0.15 * (1.0 - uMatte));
+  if (uMatte > 0.0) {
+    vec2 slope = tooth() * float(${TOOTH});
+    vec3 rough = normalize(n + uRight * slope.x + uDown * slope.y);
+    float relief = 1.0 + uMatte * 0.21 * dot(rough - n, LIGHT);
+    base *= min(relief, 1.0 / max(max(base.r, base.g), max(base.b, 0.01)));
+    // Matte ink never gets fully black: a little light always comes off the surface.
+    float veil = 0.012 + 0.085 * pool(rough);
+    base += (1.0 - base) * veil * uMatte * float(${SHEEN});
+  }
   base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
   color = vec4(clamp(base, 0.0, 1.0), 1.0) * uSolid;
 }`;
@@ -136,6 +181,52 @@ precision mediump float;
 uniform float uAlpha;
 out vec4 color;
 void main() { color = vec4(0.0, 0.0, 0.0, uAlpha); }`;
+
+// Slopes of a paper surface that repeats without a seam: noise with only a narrow
+// range of sizes left in it, so it is even all over and has no pattern.
+function paperTooth(n) { // n is a power of two
+  const wrap = n - 1;
+  let state = 7;
+  let rough = new Float32Array(n * n);
+  for (let i = 0; i < rough.length; i += 1) {
+    state = (state * 16807) % 2147483647;
+    rough[i] = state / 2147483647 - 0.5;
+  }
+  // One pass of a running mean along the rows, turned on its side.
+  const smear = (from, reach) => {
+    const to = new Float32Array(n * n);
+    for (let y = 0; y < n; y += 1) {
+      let sum = 0;
+      for (let x = -reach; x <= reach; x += 1) sum += from[y * n + (x & wrap)];
+      for (let x = 0; x < n; x += 1) {
+        to[x * n + y] = sum / (2 * reach + 1);
+        sum += from[y * n + ((x + reach + 1) & wrap)] - from[y * n + ((x - reach) & wrap)];
+      }
+    }
+    return to;
+  };
+  const blur = (from, reach) => {
+    let to = from;
+    for (let i = 0; i < 4; i += 1) to = smear(to, reach);
+    return to;
+  };
+  rough = blur(rough, 1);
+  const broad = blur(rough, 3);
+  const height = rough.map((value, i) => value - broad[i]);
+  const slopes = new Float32Array(n * n * 2);
+  let power = 0;
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      const i = y * n + x;
+      slopes[i * 2] = height[y * n + ((x - 1) & wrap)] - height[y * n + ((x + 1) & wrap)];
+      slopes[i * 2 + 1] = height[((y - 1) & wrap) * n + x] - height[((y + 1) & wrap) * n + x];
+      power += slopes[i * 2] ** 2 + slopes[i * 2 + 1] ** 2;
+    }
+  }
+  const scale = (0.13 * 255) / Math.sqrt(power / (n * n * 2));
+  // Clamped and rounded as it is stored.
+  return new Uint8Array(new Uint8ClampedArray(slopes.map((slope) => 127.5 + slope * scale)).buffer);
+}
 
 export function createRenderer(canvas, sheets) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
@@ -235,6 +326,15 @@ export function createRenderer(canvas, sheets) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([207, 205, 199]));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 
+  const toothMap = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, toothMap);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 512, 512, 0, gl.RG, gl.UNSIGNED_BYTE, paperTooth(512));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  gl.activeTexture(gl.TEXTURE0);
+
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthFunc(gl.LEQUAL);
@@ -276,8 +376,9 @@ export function createRenderer(canvas, sheets) {
       part.full = image ? upload(image) : null;
     },
 
-    // layers: [{ index, shadow, sharp, solid, changed }], bottom first; `solid`
-    // below 1 lets what is under a sheet show through. Everything
+    // layers: [{ index, shadow, sharp, solid, matte, changed }], bottom first;
+    // `solid` below 1 lets what is under a sheet show through, and `matte` brings
+    // out the surface of the paper. Everything
     // from `dimFrom` on is drawn over a black veil.
     draw({ origin, eye, layers, dim, dimFrom }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -333,6 +434,11 @@ export function createRenderer(canvas, sheets) {
         gl.uniform1f(at.uSolid, layer.solid ?? 1);
         gl.uniform1i(at.uThumb, 0);
         gl.uniform1i(at.uFull, 1);
+        gl.uniform1i(at.uTooth, 2);
+        gl.uniform1f(at.uMatte, layer.matte ?? 0);
+        const { turn } = sheet;
+        gl.uniform3f(at.uRight, turn[0], turn[3], turn[6]);
+        gl.uniform3f(at.uDown, turn[1], turn[4], turn[7]);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, part.full ?? blank);
         gl.activeTexture(gl.TEXTURE0);

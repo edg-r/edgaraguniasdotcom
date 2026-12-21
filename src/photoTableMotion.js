@@ -1324,6 +1324,7 @@ export function createPhotoTable(panel, layout, onHeld) {
         shadow: (1 - clamp(now.p * 1.15, 0, 1)) * solid,
         sharp: print.sharp,
         solid,
+        matte: clamp((now.p - 0.1) / 0.8, 0, 1), // the paper shows as it nears the eye
         changed: print.dirty,
       };
       print.dirty = false;
