@@ -26,9 +26,9 @@ const workProjects = [
     title: 'Desert Power: Climate Adaptation and Water Scarcity in Morocco',
     kind: 'Geographic Information Systems (GIS) analysis',
     published: 'Published Dec 10, 2026',
-    gap: "The global irrigation map I tested is nearly blank over Morocco's southeastern desert oases, the same region where watermelon farming boomed.",
+    gap: "On a road trip in summer 2024, I saw a dying palm grove near Foum Zguid, in southeastern Morocco. The global irrigation map I tested has no data for that province, and a blank is easy to misread as no irrigation.",
     project:
-      'Used satellite imagery and maps of rivers and canals to find farmland more than 5 km from surface water, a likely sign of groundwater pumping. In the desert province of Zagora, cropland grew from 125 to 217 square kilometers between 2021 and 2024, even after a 2022 cap on watermelon farming.',
+      'Used satellite imagery and maps of rivers and canals to find farmland more than 5 km from surface water, a likely sign of groundwater pumping. In neighboring Zagora, cropland in arid areas grew from 125 to 217 square kilometers between 2021 and 2024, even after the province capped watermelon planting in 2022.',
     href: '/morocco-groundwater/',
   },
   {
