@@ -32,4 +32,8 @@ Build app UI in `src/`. The public site is deployed through the repository's Git
 - `npm run build` first runs `scripts/sync-tidepool.mjs`, which clones that repository's `main`, copies `site/`, and builds the listing pages, sitemap, and calendar feeds. Every deploy therefore publishes the current data. Set `TIDEPOOL_DIR` to a local checkout to build unpushed work. `npm run dev` keeps an existing copy; run `npm run sync:tidepool` to refresh it.
 - `.github/workflows/refresh-tidepool.yml` compares `/tidepool/revision.txt` with Tidepool's `main` every three hours and redeploys when they differ. To publish a Tidepool change at once, run `gh workflow run deploy-pages.yml --repo edg-r/edgaraguniasdotcom`. GitHub turns off scheduled workflows after 60 days without a commit here; run `gh workflow enable refresh-tidepool.yml` to restore it.
 - The Work card counts come from the published data at build time, so do not type them by hand. The card shows one creature for about every 30 listings of a kind. Its background, `source-images/work-tidepool-pool.png`, is Tidepool's own hero in dark mode at 1120 by 700 with the header, text, and creatures hidden.
-- An odd last Work card spans the full row on wide screens, with its picture on the left.
+
+## Work carousel
+
+- The Work cards sit in one looping sideways row (Edgar, 2026-12-21): two across on wide screens, one with a peek of the next on phones. The row advances one card about every seven seconds while in view. It waits while someone moves the pointer over it, swipes, or has keyboard focus in it, and starts paused under reduced motion. Keep the pause button and arrows.
+- `WorkCarousel` in `src/App.jsx` moves off-screen cards to the other end of the row instead of cloning them, so it needs at least one more card than fits on screen.

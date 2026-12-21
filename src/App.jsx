@@ -204,6 +204,223 @@ function WorkCard({ project }) {
   );
 }
 
+const WORK_DWELL = 7000;
+const WORK_SLIDE = 1100;
+
+// A looping row of Work cards. It is a native sideways scroller; when a card is
+// out of view it moves to the other end of the row, so the row never runs out.
+function WorkCarousel() {
+  const listRef = useRef(null);
+  const [order, setOrder] = useState(() => workProjects.map((_, i) => i));
+  const [playing, setPlaying] = useState(true);
+  const afterOrder = useRef(null);
+  const slide = useRef({ raf: 0, order, slot: 0, holdUntil: 0 }).current;
+  slide.order = order;
+
+  useLayoutEffect(() => {
+    const run = afterOrder.current;
+    afterOrder.current = null;
+    run?.();
+  }, [order]);
+
+  const measure = () => {
+    const list = listRef.current;
+    const step = list.children[1].offsetLeft - list.children[0].offsetLeft;
+    const gap = step - list.children[0].offsetWidth;
+    return {
+      list,
+      step,
+      index: Math.round(list.scrollLeft / step),
+      visible: Math.max(1, Math.floor((list.clientWidth + gap + 1) / step)),
+    };
+  };
+
+  // Rotate the row so the card now at `index` sits at `slot`, without a visible move.
+  const seat = (slot, then) => {
+    const { list, step, index } = measure();
+    const count = slide.order.length;
+    const start = (index - slot + count) % count;
+    const place = () => {
+      slide.slot = slot;
+      list.scrollLeft = slot * step;
+      then?.(list, step);
+    };
+    if (start === 0) return place();
+    afterOrder.current = place;
+    setOrder([...slide.order.slice(start), ...slide.order.slice(0, start)]);
+  };
+
+  // At rest, keep a spare card on each side when there are enough to swipe both ways.
+  const settle = () => {
+    const { list, visible } = measure();
+    if (list.contains(document.activeElement)) return;
+    seat(slide.order.length >= visible + 2 ? 1 : 0);
+  };
+
+  const go = (direction) => {
+    if (slide.raf || slide.touching) return;
+    const from = direction > 0 ? 0 : 1;
+    seat(from, (list, step) => {
+      const start = from * step;
+      const end = start + direction * step;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        slide.slot = from + direction;
+        list.scrollLeft = end;
+        return;
+      }
+      slide.slot = from + direction;
+      // Snapping would fight the per-frame position.
+      list.style.scrollSnapType = 'none';
+      let began = 0;
+      const frame = (now) => {
+        began ||= now;
+        const t = Math.min(1, (now - began) / WORK_SLIDE);
+        const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+        list.scrollLeft = start + (end - start) * eased;
+        if (t < 1) {
+          slide.raf = requestAnimationFrame(frame);
+          return;
+        }
+        slide.raf = 0;
+        list.style.scrollSnapType = '';
+        settle();
+      };
+      slide.raf = requestAnimationFrame(frame);
+    });
+  };
+
+  const stopSlide = () => {
+    if (!slide.raf) return;
+    cancelAnimationFrame(slide.raf);
+    slide.raf = 0;
+    listRef.current.style.scrollSnapType = '';
+  };
+
+  useEffect(() => {
+    const list = listRef.current;
+    let idle = 0;
+    const hold = (ms) => {
+      slide.holdUntil = Math.max(slide.holdUntil, performance.now() + ms);
+    };
+    const onScroll = () => {
+      if (slide.raf) return;
+      clearTimeout(idle);
+      idle = setTimeout(() => !slide.raf && !slide.touching && settle(), 180);
+    };
+    const onPointerMove = (e) => {
+      if (e.pointerType !== 'touch') hold(6000);
+    };
+    const onTouch = (e) => {
+      slide.touching = e.touches.length > 0;
+      stopSlide();
+      hold(15000);
+      onScroll();
+    };
+    const onWheel = (e) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      stopSlide();
+      hold(12000);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
+    // A new width changes the distance between cards, so return to the same card.
+    const resize = new ResizeObserver(() => {
+      stopSlide();
+      list.scrollLeft = slide.slot * measure().step;
+      settle();
+    });
+    resize.observe(list);
+    list.addEventListener('scroll', onScroll, { passive: true });
+    list.addEventListener('pointermove', onPointerMove);
+    list.addEventListener('wheel', onWheel, { passive: true });
+    for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+      list.addEventListener(type, onTouch, { passive: true });
+    }
+    return () => {
+      clearTimeout(idle);
+      stopSlide();
+      resize.disconnect();
+      list.removeEventListener('scroll', onScroll);
+      list.removeEventListener('pointermove', onPointerMove);
+      list.removeEventListener('wheel', onWheel);
+      for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+        list.removeEventListener(type, onTouch);
+      }
+    };
+  }, []);
+
+  // Turn slowly while the row is in view and nobody is using it.
+  useEffect(() => {
+    if (!playing) return undefined;
+    const list = listRef.current;
+    let timer = 0;
+    let nextAt = 0;
+    const tick = () => {
+      const now = performance.now();
+      if (document.hidden || now < nextAt || now < slide.holdUntil) return;
+      if (list.contains(document.activeElement)) return;
+      nextAt = now + WORK_SLIDE + WORK_DWELL;
+      go(1);
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        clearInterval(timer);
+        if (!entry.isIntersecting) return;
+        // A card about to slide in should already have its picture.
+        for (const img of list.querySelectorAll('img')) img.loading = 'eager';
+        nextAt = performance.now() + WORK_DWELL;
+        timer = setInterval(tick, 500);
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(list);
+    return () => {
+      clearInterval(timer);
+      observer.disconnect();
+    };
+  }, [playing]);
+
+  const step = (direction) => {
+    slide.holdUntil = performance.now() + 12000;
+    go(direction);
+  };
+
+  return (
+    <>
+      <div className="work-head">
+        <h2 id="work-heading">Work</h2>
+        <div className="work-controls">
+          <button
+            className="wall-step"
+            type="button"
+            onClick={() => {
+              slide.holdUntil = 0;
+              setPlaying(!playing);
+            }}
+            aria-label={playing ? 'Pause the project rotation' : 'Rotate the projects'}
+          >
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true">
+              <path d={playing ? 'M2 1h3v10H2zM7 1h3v10H7z' : 'M3 1l8 5-8 5z'} />
+            </svg>
+          </button>
+          <button className="wall-step" type="button" onClick={() => step(-1)} aria-label="Previous project">
+            ←
+          </button>
+          <button className="wall-step" type="button" onClick={() => step(1)} aria-label="Next project">
+            →
+          </button>
+        </div>
+      </div>
+      <ul className="work-list" ref={listRef}>
+        {order.map((i) => (
+          <li key={workProjects[i].href}>
+            <WorkCard project={workProjects[i]} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 const aboutCopy = [
   'As thankful son of a career US Navy Veteran and Migration Policy Analyst, I have lived more of my life outside of the US, than inside. Which I know, has given me a unique perspective on my place and more importantly the United States’ place in geopolitics. Growing up in Italy, Thailand, the Philippines, and the Netherlands I have attended international schools with just about every possible, nationality, ethnicity, religious background, and socioeconomic status.',
   'Using this lived experience, I focused on quantitative sociology, at the University of Amsterdam. Putting academic names to cultural experiences I had grown up learning intuitively. I developed my quantitative and mixed method skills in data analysis with programs such as STATA and SPSS. As well as my interpersonal skills by joining the Interdisciplinary Honours and Talent Programme.',
@@ -398,7 +615,10 @@ function getPhotoFlightTransform(sourceRect, targetRect, origin, depth) {
 function pointerBox(element, sticky = false) {
   let box;
   const invalidate = () => { box = null; };
+  // The Work carousel moves its cards sideways without scrolling the page.
+  const onScroll = (e) => { if (e.target !== document) invalidate(); };
   window.addEventListener('resize', invalidate);
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true });
   if (sticky) element.addEventListener('transitionend', invalidate);
   const observer = window.ResizeObserver && new ResizeObserver(invalidate);
   observer?.observe(element);
@@ -413,6 +633,7 @@ function pointerBox(element, sticky = false) {
     dispose() {
       observer?.disconnect();
       window.removeEventListener('resize', invalidate);
+      window.removeEventListener('scroll', onScroll, { capture: true });
       if (sticky) element.removeEventListener('transitionend', invalidate);
     },
   };
@@ -1347,14 +1568,7 @@ export function App() {
 
       <section className="work-panel" id="work" aria-labelledby="work-heading">
         <div className="work-inner">
-          <h2 id="work-heading">Work</h2>
-          <ul className="work-list">
-            {workProjects.map((project) => (
-              <li key={project.href}>
-                <WorkCard project={project} />
-              </li>
-            ))}
-          </ul>
+          <WorkCarousel />
         </div>
       </section>
 

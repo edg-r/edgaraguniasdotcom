@@ -311,7 +311,12 @@ export function JapanWorkPreview() {
 
     const ro = window.ResizeObserver && new ResizeObserver(invalidate);
     ro?.observe(root);
+    // The carousel slides this card sideways, which moves the cached box.
+    const onSlide = (e) => {
+      if (e.target !== document) invalidate();
+    };
     window.addEventListener('resize', invalidate);
+    window.addEventListener('scroll', onSlide, { capture: true, passive: true });
 
     const onScreen = (on) => {
       visible = on;
@@ -345,6 +350,7 @@ export function JapanWorkPreview() {
       io?.disconnect();
       ro?.disconnect();
       window.removeEventListener('resize', invalidate);
+      window.removeEventListener('scroll', onSlide, { capture: true });
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerleave', onLeave);
       card.removeEventListener('focusin', onFocus);
