@@ -13,7 +13,7 @@ const workProjects = [
     title: 'Japanese Investment in the U.S.',
     kind: 'Interactive map',
     summary:
-      'A state-by-state map of Japanese corporate investment: 67 records across 46 firm groups, $41.04 billion documented across 40 states and Washington, D.C.',
+      'A state-by-state map of Japanese corporate investment: 343 documented events, $331.8 billion across 41 states, 2014 to 2026.',
     href: '/japan-us-investment-map/',
     external: false,
   },

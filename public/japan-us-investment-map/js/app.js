@@ -2063,8 +2063,148 @@
     }
     hideTip();
   });
+  // ------------------------------------------------------------ search palette
+  const palette = document.getElementById("palette");
+  const paletteInput = document.getElementById("palette-input");
+  const paletteList = document.getElementById("palette-list");
+  const paletteStatus = document.getElementById("palette-status");
+  const searchButton = document.getElementById("search-open");
+  const isApple = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+  let paletteItems = [], paletteActive = 0, paletteChose = false;
+  function renderKeycap() {
+    document.getElementById("search-keycap").textContent = isApple ? "⌘K" : t("keyCtrl") + " K";
+  }
+  // Tokens must all appear in the folded haystack; a leading match ranks first.
+  function paletteRank(haystack, tokens) {
+    if (!tokens.every((token) => haystack.includes(token))) return null;
+    return haystack.startsWith(tokens[0]) || haystack.includes(" " + tokens[0]) ? 0 : 1;
+  }
+  function heatChip(code) {
+    const s = agg.byState.get(code);
+    if (!s || s.total == null) return "";
+    const rgb = colorFor(s.total).match(/\d+/g).map(Number);
+    const light = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) > 150;
+    return "background:rgb(" + rgb.slice(0, 3).join(",") + ");color:" + (light ? "#10231a" : "#ffffff") + ";border-color:transparent";
+  }
+  function buildPalette(query) {
+    const tokens = i18n.foldKana(query.trim()).split(/\s+/).filter(Boolean);
+    const groups = [];
+    const stateRows = [...agg.byState.values()].map((s) => ({ type: "state", id: s.code, name: stateName(s.code), total: s.total, n: s.records.length,
+      hay: i18n.foldKana([s.name, stateName(s.code), s.code].join(" ")) }));
+    const companyRows = agg.companies.map((c) => ({ type: "company", id: c.name, name: companyLabel(c.name), total: c.total, n: c.states.size, hay: c.search }));
+    const byTotal = (a, b) => (b.total == null ? -1 : b.total) - (a.total == null ? -1 : a.total) || i18n.compare(a.name, b.name);
+    if (!tokens.length) {
+      groups.push({ label: t("paletteTopStates"), rows: stateRows.filter((r) => r.n).sort(byTotal).slice(0, 5) });
+      groups.push({ label: t("paletteTopCompanies"), rows: companyRows.sort(byTotal).slice(0, 5) });
+      return groups;
+    }
+    const pick = (rows, limit) => rows.map((r) => ({ r, rank: r.id.toLowerCase() === tokens[0] && r.type === "state" ? -1 : paletteRank(r.hay, tokens) }))
+      .filter((x) => x.rank != null).sort((a, b) => a.rank - b.rank || (b.r.n ? 1 : 0) - (a.r.n ? 1 : 0) || byTotal(a.r, b.r)).slice(0, limit).map((x) => x.r);
+    groups.push({ label: t("paletteStates"), rows: pick(stateRows, 6) });
+    groups.push({ label: t("paletteCompanies"), rows: pick(companyRows, 8) });
+    if (model.sectorsClean) {
+      const sectorRows = model.sectors.map((code) => ({ type: "sector", id: code, name: i18n.sectorName(code), code,
+        n: model.records.filter((r) => r.sector === code).length,
+        hay: i18n.foldKana(code + " " + i18n.sectorSearchText(code)) }));
+      groups.push({ label: t("paletteSectors"), rows: pick(sectorRows, 4) });
+    }
+    return groups;
+  }
+  function renderPalette() {
+    const query = paletteInput.value;
+    const groups = buildPalette(query).filter((g) => g.rows.length);
+    paletteItems = groups.flatMap((g) => g.rows);
+    paletteActive = Math.min(paletteActive, Math.max(0, paletteItems.length - 1));
+    let index = 0;
+    const html = groups.map((g) => '<li role="presentation" class="palette-group">' + esc(g.label) + "</li>" + g.rows.map((r) => {
+      const i = index++;
+      let lead, meta;
+      if (r.type === "state") {
+        lead = '<span class="palette-chip" style="' + heatChip(r.id) + '" aria-hidden="true">' + esc(r.id) + "</span>";
+        meta = formatShort(r.total) + " · " + tn("records", r.n);
+      } else if (r.type === "company") {
+        lead = logoMark(r.id);
+        meta = formatShort(r.total) + " · " + tn("states", r.n);
+      } else {
+        lead = '<span class="palette-chip palette-sector" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>';
+        meta = t("paletteSectorMeta", { events: tn("records", r.n) });
+      }
+      return '<li role="option" class="palette-row" id="pal-' + i + '" data-index="' + i + '" aria-selected="' + (i === paletteActive) + '">' + lead +
+        '<span class="palette-name">' + esc(r.name) + '</span><span class="palette-meta">' + esc(meta) + "</span></li>";
+    }).join("")).join("");
+    paletteList.innerHTML = html || '<li role="presentation" class="palette-empty">' + esc(t("paletteNoMatch", { q: query.trim() })) + "</li>";
+    paletteInput.setAttribute("aria-activedescendant", paletteItems.length ? "pal-" + paletteActive : "");
+    paletteStatus.textContent = query.trim() ? (paletteItems.length ? t("paletteCount", { n: i18n.number(paletteItems.length) }) : t("paletteNoMatch", { q: query.trim() })) : "";
+  }
+  function setPaletteActive(next, scroll) {
+    if (!paletteItems.length) return;
+    paletteActive = (next + paletteItems.length) % paletteItems.length;
+    paletteList.querySelectorAll(".palette-row").forEach((row) => row.setAttribute("aria-selected", String(+row.dataset.index === paletteActive)));
+    paletteInput.setAttribute("aria-activedescendant", "pal-" + paletteActive);
+    if (scroll) {
+      const row = document.getElementById("pal-" + paletteActive);
+      row && row.scrollIntoView({ block: "nearest" });
+      if (paletteActive === 0) paletteList.parentNode.scrollTop = 0;
+    }
+  }
+  function openPalette() {
+    if (palette.open) { paletteInput.focus(); return; }
+    if (document.querySelector("dialog[open]")) return;
+    paletteChose = false;
+    paletteActive = 0;
+    paletteInput.value = "";
+    renderPalette();
+    palette.showModal();
+    paletteInput.focus();
+  }
+  function choosePalette(index) {
+    const r = paletteItems[index];
+    if (!r) return;
+    paletteChose = true;
+    palette.close();
+    if (r.type === "state") openState(r.id);
+    else if (r.type === "company") openCompany(r.id);
+    else {
+      setFilters(Object.assign({}, filters, { sector: r.id }));
+      setStatus(() => t("paletteSectorApplied", { name: i18n.sectorName(r.id) }));
+    }
+  }
+  searchButton.addEventListener("click", openPalette);
+  document.getElementById("palette-close").addEventListener("click", () => palette.close());
+  paletteInput.addEventListener("input", () => { paletteActive = 0; renderPalette(); paletteList.parentNode.scrollTop = 0; });
+  paletteInput.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "ArrowDown") { event.preventDefault(); setPaletteActive(paletteActive + 1, true); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); setPaletteActive(paletteActive - 1, true); }
+    else if (event.key === "Enter") { event.preventDefault(); choosePalette(paletteActive); }
+  });
+  paletteList.addEventListener("pointermove", (event) => {
+    const row = event.target.closest(".palette-row");
+    if (row && +row.dataset.index !== paletteActive) setPaletteActive(+row.dataset.index, false);
+  });
+  paletteList.addEventListener("click", (event) => {
+    const row = event.target.closest(".palette-row");
+    if (row) choosePalette(+row.dataset.index);
+  });
+  palette.addEventListener("click", (event) => { if (event.target === palette) palette.close(); });
+  document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (palette.open) palette.close(); else openPalette();
+    } else if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !document.querySelector("dialog[open]")) {
+      const el = event.target;
+      if (el.closest && el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+      event.preventDefault();
+      openPalette();
+    }
+  });
+  renderKeycap();
+
   // Re-render every generated string in place when the language changes.
   i18n.onChange(() => {
+    renderKeycap();
+    if (palette.open) renderPalette();
     hideTip();
     renderHeaderText();
     renderFilterControls();

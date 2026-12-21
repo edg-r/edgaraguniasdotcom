@@ -41,6 +41,26 @@
       langToggle: "日本語",
       langToggleTitle: "View this page in Japanese",
       // Header controls
+      // Search palette
+      searchTrigger: "Search states, companies, sectors…",
+      searchShort: "Search",
+      searchOpenLabel: "Search states, companies and sectors",
+      paletteTitle: "Search the map",
+      paletteClose: "Close search",
+      paletteStates: "States",
+      paletteCompanies: "Companies",
+      paletteSectors: "Sectors",
+      paletteTopStates: "Largest states in this view",
+      paletteTopCompanies: "Largest companies in this view",
+      paletteSectorMeta: "Filter · {events}",
+      paletteNoMatch: "Nothing matches “{q}”. Try a state, company or sector. Widen the years to search older events.",
+      paletteCount: "{n} results",
+      paletteSectorApplied: "Sector filter applied: {name}.",
+      paletteKeyMove: "Move",
+      paletteKeyOpen: "Open",
+      paletteKeyClose: "Close",
+      paletteKeyEsc: "esc",
+      keyCtrl: "Ctrl",
       statesButton: "States",
       companiesButton: "Companies",
       mapTools: "Map tools",
@@ -325,6 +345,26 @@
       fractionPercent: "約{pct}%",
       langToggle: "English",
       langToggleTitle: "英語で表示する",
+      // Search palette
+      searchTrigger: "州・企業・業種を検索…",
+      searchShort: "検索",
+      searchOpenLabel: "州・企業・業種を検索",
+      paletteTitle: "地図を検索",
+      paletteClose: "検索を閉じる",
+      paletteStates: "州",
+      paletteCompanies: "企業",
+      paletteSectors: "業種",
+      paletteTopStates: "この表示で上位の州",
+      paletteTopCompanies: "この表示で上位の企業",
+      paletteSectorMeta: "絞り込み · {events}",
+      paletteNoMatch: "「{q}」に一致する候補はありません。州・企業・業種で試してください。年の範囲を広げると過去の案件も検索できます。",
+      paletteCount: "{n}件の候補",
+      paletteSectorApplied: "業種で絞り込みました：{name}。",
+      paletteKeyMove: "移動",
+      paletteKeyOpen: "開く",
+      paletteKeyClose: "閉じる",
+      paletteKeyEsc: "esc",
+      keyCtrl: "Ctrl",
       statesButton: "州別",
       companiesButton: "企業別",
       mapTools: "地図設定",
@@ -953,6 +993,11 @@
     const entry = SECTORS[code];
     return entry ? entry[lang === "ja" ? 1 : 0] : code;
   }
+  // Both language names, so a sector is found from either interface language.
+  function sectorSearchText(code) {
+    const entry = SECTORS[code];
+    return entry ? entry.join(" ") : code;
+  }
   function compare(a, b) {
     return String(a).localeCompare(String(b), lang === "ja" ? "ja" : "en");
   }
@@ -1029,7 +1074,7 @@
     get lang() { return lang; },
     t, tn, number, money, qualified, monthYear, monthYearEnglish, dateLong, year, registerCompany, stateName,
     companyName, companySortKey, companySearchText, foldKana, project, projectIsEnglish, firm, city,
-    notes, sectorName, compare, hashBase, hashLang, queryLang, url, applyStatic, setLang,
+    notes, sectorName, sectorSearchText, compare, hashBase, hashLang, queryLang, url, applyStatic, setLang,
     onChange(fn) { listeners.push(fn); },
     // Exposed for the strings dump; not used by the page.
     tables: { STRINGS, SECTORS, STATES_JA, COMPANIES_JA, PROJECTS_JA, FIRMS_JA, CITIES_JA },

@@ -21,7 +21,7 @@
   <meta name="twitter:image" content="https://edgaragunias.com/japan-us-investment-map/share.png">
   <meta name="twitter:image:alt" content="Map of documented Japanese investment by U.S. state.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c0e13'/%3E%3Cpath d='M6 22c6-12 14-12 20-2' fill='none' stroke='%23e6c98a' stroke-width='2'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=20261216v31">
+  <link rel="stylesheet" href="css/styles.css?v=20261221v32">
   <script>
     (function () {
       // Theme: ?theme= wins, then a choice made with the toggle, then the device setting.
@@ -46,10 +46,10 @@
       if (view.length) document.documentElement.classList.add("has-view");
     })();
   </script>
-  <script defer src="vendor/d3-lite.min.js?v=20261216v31"></script>
-  <script defer src="js/atlas.js?v=20261216v31"></script>
-  <script defer src="js/map-index.js?v=20261216v31"></script>
-  <script defer src="js/app.bundle.js?v=20261216v31"></script>
+  <script defer src="vendor/d3-lite.min.js?v=20261221v32"></script>
+  <script defer src="js/atlas.js?v=20261221v32"></script>
+  <script defer src="js/map-index.js?v=20261221v32"></script>
+  <script defer src="js/app.bundle.js?v=20261221v32"></script>
 </head>
 <body>
   <div class="map-view">
@@ -77,6 +77,12 @@
         <button type="button" class="pill" id="companies-open" aria-controls="panel" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4v18m0-10h7v10M8.5 8v1m0 3v1m0 3v1m7-3v1m0 3v1"/></svg>
           <span data-i18n="companiesButton">Companies</span>
+        </button>
+        <button type="button" class="pill search-pill" id="search-open" aria-haspopup="dialog" aria-controls="palette" data-i18n-attr="aria-label:searchOpenLabel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <span class="search-text" data-i18n="searchTrigger">Search states, companies, sectors…</span>
+          <span class="search-short" data-i18n="searchShort">Search</span>
+          <kbd class="keycap" id="search-keycap" aria-hidden="true"></kbd>
         </button>
         <button type="button" class="pill mobile-only" id="timeline-open" aria-controls="timeline" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15h1m3 0h1m3 0h1"/></svg>
@@ -178,6 +184,22 @@
   <aside id="panel" aria-labelledby="panel-title" hidden></aside>
   <footer><a href="/" class="site-back-link" style="margin-right:auto">← Edgar Agunias</a><a id="download-data" data-download-trigger href="data/japan_us_investment_data.zip" aria-haspopup="dialog" aria-controls="notes" data-i18n="downloadData">Download data</a><button type="button" id="about-data" aria-haspopup="dialog" aria-controls="notes" data-i18n="aboutData">About the data &amp; sources</button></footer>
   </div>
+
+  <dialog id="palette" class="palette" aria-labelledby="palette-title">
+    <h2 class="sr" id="palette-title" data-i18n="paletteTitle">Search the map</h2>
+    <div class="palette-bar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input type="text" id="palette-input" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" data-i18n-attr="placeholder:searchTrigger;aria-label:paletteTitle">
+      <button type="button" class="palette-close" id="palette-close" data-i18n="paletteKeyEsc" data-i18n-attr="aria-label:paletteClose">esc</button>
+    </div>
+    <div class="palette-scroll"><ul id="palette-list" class="palette-list" role="listbox" data-i18n-attr="aria-label:paletteTitle"></ul></div>
+    <p class="sr" id="palette-status" role="status" aria-live="polite"></p>
+    <div class="palette-foot" aria-hidden="true">
+      <span><kbd class="keycap">↑</kbd><kbd class="keycap">↓</kbd> <span data-i18n="paletteKeyMove">Move</span></span>
+      <span><kbd class="keycap">↵</kbd> <span data-i18n="paletteKeyOpen">Open</span></span>
+      <span><kbd class="keycap" data-i18n="paletteKeyEsc">esc</kbd> <span data-i18n="paletteKeyClose">Close</span></span>
+    </div>
+  </dialog>
 
   <dialog id="notes" aria-labelledby="notes-title">
     <div class="dialog-header">
