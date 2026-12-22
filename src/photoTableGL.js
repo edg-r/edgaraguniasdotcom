@@ -67,7 +67,6 @@ uniform float uMatte;   // 0 on the table, 1 in the hand
 uniform sampler2D uTooth;
 uniform float uLength;
 uniform float uSharp;
-uniform float uSolid;
 uniform sampler2D uThumb;
 uniform sampler2D uFull;
 out vec4 color;
@@ -124,7 +123,7 @@ void main() {
     base += (1.0 - base) * veil * uMatte * float(${SHEEN});
   }
   base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
-  color = vec4(clamp(base, 0.0, 1.0), 1.0) * uSolid;
+  color = vec4(clamp(base, 0.0, 1.0), 1.0);
 }`;
 
 const SHADOW_VERT = `#version 300 es
@@ -229,7 +228,7 @@ function paperTooth(n) { // n is a power of two
 }
 
 export function createRenderer(canvas, sheets) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, stencil: true, premultipliedAlpha: true });
   if (!gl || gl.isContextLost()) return null;
 
   const program = (vertex, fragment) => {
@@ -376,14 +375,14 @@ export function createRenderer(canvas, sheets) {
       part.full = image ? upload(image) : null;
     },
 
-    // layers: [{ index, shadow, sharp, solid, matte, changed }], bottom first;
-    // `solid` below 1 lets what is under a sheet show through, and `matte` brings
-    // out the surface of the paper. Everything
-    // from `dimFrom` on is drawn over a black veil.
-    draw({ origin, eye, layers, dim, dimFrom }) {
+    // layers: [{ index, shadow, sharp, matte, changed }], bottom first; `matte`
+    // brings out the surface of the paper. Everything
+    // from `dimFrom` on is drawn over a black veil. `spare` is one sheet, by index,
+    // on which the shadows of those above it are weakened to `shade`.
+    draw({ origin, eye, layers, dim, dimFrom, spare }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.depthMask(true);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
       const slices = layers.length + 1;
 
       const frame = ({ made, at }, depth) => {
@@ -401,6 +400,13 @@ export function createRenderer(canvas, sheets) {
         gl.bindVertexArray(empty);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
+
+      // The spared sheet is marked in the stencil as far as it shows.
+      const mark = (value) => {
+        gl.stencilFunc(gl.ALWAYS, value, 1);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      };
+      let marked = false;
 
       layers.forEach((layer, n) => {
         const part = parts[layer.index];
@@ -421,8 +427,22 @@ export function createRenderer(canvas, sheets) {
             gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
           }
-          gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
+          const paint = () => gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
+          if (marked) {
+            gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+            gl.stencilFunc(gl.EQUAL, 0, 1);
+            paint();
+            gl.stencilFunc(gl.EQUAL, 1, 1);
+            gl.uniform1f(at.uStrength, layer.shadow * spare.shade);
+          }
+          paint();
         }
+
+        if (spare?.index === layer.index) {
+          gl.enable(gl.STENCIL_TEST);
+          mark(1);
+          marked = true;
+        } else if (marked) mark(0);
 
         gl.enable(gl.DEPTH_TEST);
         frame(sheetProgram, depth);
@@ -431,7 +451,6 @@ export function createRenderer(canvas, sheets) {
         gl.uniform2f(at.uCrop, ...(part.crop ?? [1, 1]));
         gl.uniform1f(at.uLength, layer.length);
         gl.uniform1f(at.uSharp, part.full ? layer.sharp : 0);
-        gl.uniform1f(at.uSolid, layer.solid ?? 1);
         gl.uniform1i(at.uThumb, 0);
         gl.uniform1i(at.uFull, 1);
         gl.uniform1i(at.uTooth, 2);
@@ -450,6 +469,7 @@ export function createRenderer(canvas, sheets) {
         }
         gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
       });
+      gl.disable(gl.STENCIL_TEST);
       if (dim > 0 && dimFrom >= layers.length) veil();
     },
 
