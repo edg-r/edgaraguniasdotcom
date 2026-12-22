@@ -20,6 +20,17 @@ const MAX_PIXELS = 16e6;
 const FULL_SIDE = 8192;
 const FULL_SIDE_TOUCH = 4096;
 
+// Slopes of the paper's surface: see paperTooth.js. Made in a worker, because it takes
+// about 15 ms, which the page cannot spare in the middle of a scroll.
+const makeTooth = (n) => new Promise((resolve) => {
+  const maker = new Worker(new URL('./paperTooth.js', import.meta.url), { type: 'module' });
+  maker.onmessage = ({ data }) => {
+    maker.terminate();
+    resolve(data);
+  };
+  maker.postMessage(n);
+});
+
 const VIEW = `
 uniform vec2 uCanvas;   // canvas size, CSS px
 uniform vec2 uOrigin;   // where the table's corner is in the canvas
@@ -219,57 +230,10 @@ uniform float uAlpha;
 out vec4 color;
 void main() { color = vec4(0.0, 0.0, 0.0, uAlpha); }`;
 
-// Slopes of a paper surface that repeats without a seam: noise with only a narrow
-// range of sizes left in it, so it is even all over and has no pattern.
-function paperTooth(n) { // n is a power of two
-  const wrap = n - 1;
-  let state = 7;
-  let rough = new Float32Array(n * n);
-  for (let i = 0; i < rough.length; i += 1) {
-    state = (state * 16807) % 2147483647;
-    rough[i] = state / 2147483647 - 0.5;
-  }
-  // One pass of a running mean along the rows, turned on its side.
-  const smear = (from, reach) => {
-    const to = new Float32Array(n * n);
-    for (let y = 0; y < n; y += 1) {
-      let sum = 0;
-      for (let x = -reach; x <= reach; x += 1) sum += from[y * n + (x & wrap)];
-      for (let x = 0; x < n; x += 1) {
-        to[x * n + y] = sum / (2 * reach + 1);
-        sum += from[y * n + ((x + reach + 1) & wrap)] - from[y * n + ((x - reach) & wrap)];
-      }
-    }
-    return to;
-  };
-  const blur = (from, reach) => {
-    let to = from;
-    for (let i = 0; i < 4; i += 1) to = smear(to, reach);
-    return to;
-  };
-  rough = blur(rough, 1);
-  const broad = blur(rough, 3);
-  const height = rough.map((value, i) => value - broad[i]);
-  const slopes = new Float32Array(n * n * 2);
-  let power = 0;
-  for (let y = 0; y < n; y += 1) {
-    for (let x = 0; x < n; x += 1) {
-      const i = y * n + x;
-      slopes[i * 2] = height[y * n + ((x - 1) & wrap)] - height[y * n + ((x + 1) & wrap)];
-      slopes[i * 2 + 1] = height[((y - 1) & wrap) * n + x] - height[((y + 1) & wrap) * n + x];
-      power += slopes[i * 2] ** 2 + slopes[i * 2 + 1] ** 2;
-    }
-  }
-  const scale = (0.13 * 255) / Math.sqrt(power / (n * n * 2));
-  // Clamped and rounded as it is stored.
-  return new Uint8Array(new Uint8ClampedArray(slopes.map((slope) => 127.5 + slope * scale)).buffer);
-}
-
-export function createRenderer(canvas, sheets) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, stencil: true, premultipliedAlpha: true });
-  if (!gl || gl.isContextLost()) return null;
-
-  const program = (vertex, fragment) => {
+// Every shader the table needs, handed to the driver. Asking whether one is ready
+// stops the page until it is, so `prepareRenderer` waits before anything does.
+function startPrograms(gl) {
+  const start = (vertex, fragment) => {
     const made = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
@@ -278,7 +242,46 @@ export function createRenderer(canvas, sheets) {
       gl.attachShader(made, shader);
     }
     gl.linkProgram(made);
-    if (!gl.getProgramParameter(made, gl.LINK_STATUS)) return null;
+    return made;
+  };
+  const having = (what, source) => source.replace('\n', `\n#define ${what}\n`);
+  return {
+    sheet: start(SHEET_VERT, SHEET_FRAG),
+    depth: start(SHEET_VERT, DEPTH_FRAG),
+    // Leaving out part of a sheet is slower to draw, so only a cut one does it.
+    cutSheet: start(SHEET_VERT, having('CUT', SHEET_FRAG)),
+    cutDepth: start(SHEET_VERT, having('CUT', DEPTH_FRAG)),
+    shadow: start(SHADOW_VERT, SHADOW_FRAG),
+    fill: start(FILL_VERT, FILL_FRAG),
+  };
+}
+
+const openContext = (canvas) => {
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, stencil: true, premultipliedAlpha: true });
+  return gl && !gl.isContextLost() ? gl : null;
+};
+
+// The same as `createRenderer`, but the page goes on while the driver builds the
+// shaders, which takes a tenth of a second on a first visit.
+export async function prepareRenderer(canvas, sheets, onChange) {
+  const gl = openContext(canvas);
+  if (!gl) return null;
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const programs = startPrograms(gl);
+  while (parallel && !Object.values(programs).every((made) => gl.getProgramParameter(made, parallel.COMPLETION_STATUS_KHR))) {
+    await new Promise((resolve) => { setTimeout(resolve, 8); });
+    if (gl.isContextLost()) return null;
+  }
+  return createRenderer(canvas, sheets, onChange, programs);
+}
+
+// `onChange` is called when something arrived that the next picture would show.
+export function createRenderer(canvas, sheets, onChange, programs) {
+  const gl = openContext(canvas);
+  if (!gl) return null;
+
+  const finish = (made) => {
+    if (!gl.getProgramParameter(made, gl.LINK_STATUS)) throw new Error('A shader did not build');
     const at = {};
     const count = gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < count; i += 1) {
@@ -287,15 +290,12 @@ export function createRenderer(canvas, sheets) {
     }
     return { made, at };
   };
-  // Leaving out part of a sheet is slower to draw, so only a cut one does it.
-  const cutting = (source) => source.replace('\n', '\n#define CUT\n');
-  const sheetProgram = program(SHEET_VERT, SHEET_FRAG);
-  const depthProgram = program(SHEET_VERT, DEPTH_FRAG);
-  const cutSheetProgram = program(SHEET_VERT, cutting(SHEET_FRAG));
-  const cutDepthProgram = program(SHEET_VERT, cutting(DEPTH_FRAG));
-  const shadowProgram = program(SHADOW_VERT, SHADOW_FRAG);
-  const fillProgram = program(FILL_VERT, FILL_FRAG);
-  if (!sheetProgram || !depthProgram || !cutSheetProgram || !cutDepthProgram || !shadowProgram || !fillProgram) return null;
+  const built = {};
+  try {
+    for (const [name, made] of Object.entries(programs ?? startPrograms(gl))) built[name] = finish(made);
+  } catch {
+    return null;
+  }
 
   const buffer = (target, data, usage) => {
     const made = gl.createBuffer();
@@ -377,13 +377,23 @@ export function createRenderer(canvas, sheets) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([207, 205, 199]));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 
+  let disposed = false;
   const toothMap = gl.createTexture();
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, toothMap);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 512, 512, 0, gl.RG, gl.UNSIGNED_BYTE, paperTooth(512));
-  gl.generateMipmap(gl.TEXTURE_2D);
+  // Smooth paper until the relief arrives; only a print in the hand shows it.
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array([128, 128]));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  makeTooth(512).then((slopes) => {
+    if (disposed || gl.isContextLost()) return;
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, toothMap);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 512, 512, 0, gl.RG, gl.UNSIGNED_BYTE, slopes);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+    onChange?.();
+  });
   gl.activeTexture(gl.TEXTURE0);
 
   gl.enable(gl.BLEND);
@@ -482,8 +492,8 @@ export function createRenderer(canvas, sheets) {
 
       const veil = () => {
         gl.disable(gl.DEPTH_TEST);
-        gl.useProgram(fillProgram.made);
-        gl.uniform1f(fillProgram.at.uAlpha, dim);
+        gl.useProgram(built.fill.made);
+        gl.uniform1f(built.fill.at.uAlpha, dim);
         gl.bindVertexArray(empty);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
@@ -499,7 +509,7 @@ export function createRenderer(canvas, sheets) {
       gl.colorMask(false, false, false, false);
       layers.forEach((layer, n) => {
         const part = parts[layer.index];
-        const used = layer.cut ? cutDepthProgram : depthProgram;
+        const used = layer.cut ? built.cutDepth : built.depth;
         frame(used, depthOf(n));
         if (layer.cut) {
           gl.uniform2f(used.at.uHalf, part.sheet.halfW, part.sheet.halfH);
@@ -523,8 +533,8 @@ export function createRenderer(canvas, sheets) {
 
         gl.enable(gl.DEPTH_TEST);
         if (layer.shadow > 0.003) {
-          frame(shadowProgram, depth);
-          const { at } = shadowProgram;
+          frame(built.shadow, depth);
+          const { at } = built.shadow;
           gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
           gl.uniform1f(at.uLength, layer.length);
           gl.uniform1f(at.uStrength, layer.shadow);
@@ -534,7 +544,7 @@ export function createRenderer(canvas, sheets) {
             gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
           }
-          cutTo(shadowProgram, layer.cut);
+          cutTo(built.shadow, layer.cut);
           gl.uniform2f(at.uSoft, layer.cut?.reach ?? 9, layer.cut?.soft ?? 1);
           // The upper pieces of a print throw no shadow on the lower ones.
           if (layer.cut) {
@@ -546,7 +556,7 @@ export function createRenderer(canvas, sheets) {
           gl.disable(gl.STENCIL_TEST);
         }
 
-        const used = layer.cut ? cutSheetProgram : sheetProgram;
+        const used = layer.cut ? built.cutSheet : built.sheet;
         frame(used, depth);
         if (layer.cut) {
           cutTo(used, layer.cut);
@@ -580,11 +590,14 @@ export function createRenderer(canvas, sheets) {
       if (dim > 0 && dimFrom >= layers.length) veil();
     },
 
+    isLost: () => gl.isContextLost(),
+
     clear() {
       gl.clear(gl.COLOR_BUFFER_BIT);
     },
 
     dispose() {
+      disposed = true;
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

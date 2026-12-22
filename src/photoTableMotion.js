@@ -33,7 +33,7 @@ import {
 } from './photoPaper.js';
 import { MAX_REST_ANGLE, pileFor, restSpot } from './photoPlacement.js';
 import { canCarry, openCourier } from './photoCopies.js';
-import { createRenderer } from './photoTableGL.js';
+import { prepareRenderer } from './photoTableGL.js';
 
 const LIFT = 0.11; // height of one unit of lift, as a share of the print
 const DROP_EVERY = 0.1; // seconds between one print entering and the next
@@ -72,7 +72,7 @@ const seeded = (seed) => {
   };
 };
 
-export function createPhotoTable(panel, layout, onHeld) {
+export function createPhotoTable(panel, layout, onHeld, thumbs) {
   const data = layout.prints;
   const table = panel.querySelector('.photo-table');
   const canvas = panel.querySelector('.table-canvas');
@@ -104,6 +104,9 @@ export function createPhotoTable(panel, layout, onHeld) {
     tr: 0,
     moved: false,
     waiting: true, // not on the table yet, and not shown
+    ready: false, // its picture is on the graphics card
+    missing: false, // its picture could not be had: it stays off the table
+    late: false, // others have stopped waiting for its picture
     fall: null,
     landing: false,
     skid: false, // came down from the air, so it stops short
@@ -151,6 +154,10 @@ export function createPhotoTable(panel, layout, onHeld) {
   let ignoreClickUntil = 0;
   let renderer = null;
   let disposed = false;
+  let starting = true; // the renderer is being made
+  let made = 0; // how many times one has been asked for
+  let dropped = false; // the prints have come down, or were simply shown
+  let enough = false; // the first drop has waited long enough for late pictures
   // Asking for the scroll position after writing styles makes the browser work the
   // styles out twice, so the loop asks once, first.
   const scroll = { x: 0, y: 0 };
@@ -1092,11 +1099,17 @@ export function createPhotoTable(panel, layout, onHeld) {
 
   const launch = () => {
     if (!queue) return;
+    if (queue.some((print) => print.missing)) queue = queue.filter((print) => !print.missing);
     if (queue.length && clock >= nextDrop) {
       // Strictly in order, so the pile comes out as arranged even while the
-      // pictures are still arriving.
-      const i = queue[0].ready ? 0
-        : clock - nextDrop > PATIENCE ? queue.findIndex((print) => print.ready) : -1;
+      // pictures are still arriving. One that keeps the others waiting is passed
+      // over from then on, until its picture is here.
+      let i = queue.findIndex((print) => print.ready || !print.late);
+      if (i >= 0 && !queue[i].ready) {
+        const waited = clock - nextDrop > PATIENCE;
+        i = waited ? queue.findIndex((print) => print.ready) : -1;
+        if (waited) for (const print of i < 0 ? queue : queue.slice(0, i)) print.late = true;
+      }
       if (i >= 0) {
         const [print] = queue.splice(i, 1);
         print.waiting = false;
@@ -1108,13 +1121,16 @@ export function createPhotoTable(panel, layout, onHeld) {
         nextDrop = Math.max(clock - dropEvery / 2, nextDrop) + dropEvery;
       }
     }
-    if (!queue.length && !prints.some((print) => print.fall)) queue = null;
+    // What is still not here joins later, each on its own.
+    if (queue.every((print) => print.late && !print.ready) && !prints.some((print) => print.fall)) queue = null;
   };
 
   const maybeDrop = () => {
-    if (!inView || queue || !paper() || !prints.every((print) => print.waiting)) return;
-    if (!pileOf(size.tall).slice(0, START_WITH).every((print) => print.ready)) return;
+    if (!inView || queue || !paper() || dropped) return;
+    if (!enough && !pileOf(size.tall).slice(0, START_WITH).every((print) => print.ready || print.missing)) return;
+    if (!prints.some((print) => print.ready)) return;
     repile();
+    dropped = true;
     queue = [...pile];
     nextDrop = clock;
     wake();
@@ -1124,7 +1140,9 @@ export function createPhotoTable(panel, layout, onHeld) {
     // Those still waiting belong on top of the ones that already fell.
     if (queue) for (const print of [...queue]) raise(print);
     queue = null;
+    dropped = true;
     for (const print of prints) {
+      if (print.missing || (renderer && !print.ready)) continue;
       if (print.fall || print.waiting) {
         Object.assign(print.now, { x: print.tx, y: print.ty, r: print.tr, p: 0, l: 0, rx: 0, ry: 0 });
       }
@@ -1133,6 +1151,16 @@ export function createPhotoTable(panel, layout, onHeld) {
       print.awake = true;
     }
     wake();
+  };
+
+  // A picture that came after all the others were down.
+  const join = (print) => {
+    if (!paper()) showAll();
+    else if (print.waiting && !queue?.includes(print)) {
+      if (!queue) nextDrop = clock;
+      (queue ??= []).push(print);
+      wake();
+    }
   };
 
   // Bending ----------------------------------------------------------------
@@ -1608,52 +1636,97 @@ export function createPhotoTable(panel, layout, onHeld) {
   };
 
   function wake() {
-    if (!raf && onScreen) raf = requestAnimationFrame(tick);
+    if (!starting && !raf && onScreen) raf = requestAnimationFrame(tick);
   }
 
   // Setup ------------------------------------------------------------------
 
-  const startRenderer = () => {
+  // Returns the renderer, or null if it cannot be had or is out of date by now.
+  const makeRenderer = async () => {
+    made += 1;
+    const mine = made;
+    let fresh = null;
     try {
-      renderer = createRenderer(canvas, prints.map((print) => print.sheet));
+      fresh = await prepareRenderer(canvas, prints.map((print) => print.sheet), () => {
+        // The surface of the paper has arrived; only a print in the hand shows it.
+        if (!held) return;
+        held.awake = true;
+        wake();
+      });
     } catch {
-      renderer = null;
+      // Plain prints will do.
     }
-    panel.classList.toggle('is-gl', Boolean(renderer));
-    if (!renderer) return;
+    if (mine === made && !disposed) return fresh;
+    if (disposed) fresh?.dispose();
+    return null;
+  };
+
+  const useRenderer = (fresh) => {
+    renderer = fresh;
+    panel.classList.add('is-gl');
     renderer.resize(size.canvasW, size.canvasH);
     for (const print of prints) print.dirty = true;
   };
 
+  // The thumbnail, decoded away from the page's own thread.
+  const pictureOf = async (print) => {
+    const file = await thumbs.get(print.data.id);
+    return file && createImageBitmap(file).catch(() => null);
+  };
+
   // Hand each thumbnail over as it arrives, usually well before it is needed.
-  const loadThumbs = async () => {
+  let turnToUpload = Promise.resolve();
+  const bring = async (print) => {
     const mine = renderer;
-    let turnToUpload = Promise.resolve();
-    await Promise.all(prints.map(async (print) => {
-      const { img } = print;
-      if (!img.complete || !img.naturalWidth) {
-        await new Promise((resolve) => {
-          img.addEventListener('load', resolve, { once: true });
-          img.addEventListener('error', resolve, { once: true });
-          if (img.complete && img.naturalWidth) resolve();
-        });
-      }
-      await img.decode?.().catch(() => {});
-      // One to a frame, so prints can already be falling meanwhile.
-      const upload = turnToUpload.then(async () => {
-        if (disposed || renderer !== mine) return;
-        if (img.naturalWidth) mine.setThumb(print.index, img);
+    const picture = await pictureOf(print);
+    // One to a frame, so prints can already be falling meanwhile.
+    turnToUpload = turnToUpload.then(async () => {
+      if (disposed || renderer !== mine) return;
+      print.missing = !picture;
+      if (picture) {
+        mine.setThumb(print.index, picture);
+        picture.close();
         print.ready = true;
         print.awake = true;
-        maybeDrop();
-        await new Promise((resolve) => { requestAnimationFrame(resolve); });
+        if (dropped) join(print);
+      }
+      maybeDrop();
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    });
+    await turnToUpload;
+  };
+
+  const loadThumbs = async () => {
+    const all = prints.map(bring);
+    // A request that hangs must not keep the ones that are here from falling.
+    let here = 0;
+    for (const coming of all) {
+      coming.then(() => {
+        here += 1;
+        if (here !== START_WITH) return;
+        window.setTimeout(() => {
+          enough = true;
+          if (reduce && !dropped) showAll();
+          maybeDrop();
+        }, PATIENCE * 1000);
       });
-      turnToUpload = upload;
-      await upload;
-    }));
-    if (disposed || renderer !== mine) return;
-    if (reduce) showAll();
+    }
+    await Promise.all(all);
+    if (disposed) return;
+    if (reduce && !dropped) showAll();
     wake();
+  };
+
+  // Ask again for pictures that could not be had: the visitor is back at the table,
+  // or the connection is back.
+  const retryMissing = () => {
+    if (!onScreen || !renderer) return;
+    for (const print of prints) {
+      if (!print.missing) continue;
+      print.missing = false;
+      thumbs.again(print.data.id);
+      bring(print);
+    }
   };
 
   // Without WebGL the prints simply lie on the table.
@@ -1682,11 +1755,20 @@ export function createPhotoTable(panel, layout, onHeld) {
     event.preventDefault();
     goPlain();
   };
-  const onContextRestored = () => {
-    startRenderer();
-    if (!renderer) return;
+  const onContextRestored = async () => {
+    const fresh = await makeRenderer();
+    if (!fresh) return;
+    // The plain prints stay until every picture is back on the card.
     for (const print of prints) {
-      if (print.img.naturalWidth) renderer.setThumb(print.index, print.img);
+      const picture = print.missing ? null : await pictureOf(print);
+      if (disposed || fresh.isLost()) return;
+      if (picture) fresh.setThumb(print.index, picture);
+      picture?.close();
+      print.missing = !picture;
+      print.ready = Boolean(picture);
+    }
+    useRenderer(fresh);
+    for (const print of prints) {
       stopCopies(print);
       if (print === held) showCopies(print);
       print.awake = true;
@@ -1713,7 +1795,7 @@ export function createPhotoTable(panel, layout, onHeld) {
         print.emerging = false;
         print.pins.clear();
       }
-      if (prints.every((print) => print.ready)) showAll();
+      if (dropped || prints.every((print) => print.ready || print.missing)) showAll();
     }
     wake();
   };
@@ -1734,21 +1816,31 @@ export function createPhotoTable(panel, layout, onHeld) {
   listen(table, 'focusin', onFocus);
   listen(window, 'keydown', onKeyDown);
   listen(window, 'resize', measure);
+  listen(window, 'online', retryMissing);
   listen(reduceQuery, 'change', onReduceChange);
   listen(canvas, 'webglcontextlost', onContextLost);
   listen(canvas, 'webglcontextrestored', onContextRestored);
 
   measure();
-  startRenderer();
   stack();
-  if (renderer) loadThumbs();
-  else goPlain();
-  prints.forEach(paint);
-  panel.classList.add('is-ready');
+  makeRenderer().then((fresh) => {
+    if (disposed) return;
+    starting = false;
+    if (fresh) {
+      useRenderer(fresh);
+      loadThumbs();
+    } else if (!renderer) goPlain();
+    prints.forEach(paint);
+    panel.classList.add('is-ready');
+    wake();
+  });
   resize.observe(table);
   const near = watch(({ isIntersecting }) => {
     onScreen = isIntersecting;
-    if (onScreen) wake();
+    if (onScreen) {
+      wake();
+      retryMissing();
+    }
     else {
       cancelAnimationFrame(raf);
       raf = last = 0;

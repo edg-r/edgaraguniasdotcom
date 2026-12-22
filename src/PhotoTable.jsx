@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { openThumbs } from './photoThumbs.js';
 import './photo-table.css';
 // Edgar arranges the photographs himself: `npm run arrange` writes this file.
 // `prints` runs from the bottom of the pile up, which is also the order they
@@ -8,36 +9,20 @@ import './photo-table.css';
 // are on each, as a percentage of the largest that suits the screen.
 import siteLayout from './photo-layout.json';
 
-// The files wait until the table is within a screen and a half, which keeps
-// them out of the first page load but ready before the prints drop.
-function useNear(ref) {
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    if (!('IntersectionObserver' in window)) {
-      setNear(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setNear(true);
-        observer.disconnect();
-      },
-      { rootMargin: '150% 0px' },
-    );
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-  return near;
+// Runs once the section is within `margin` of the screen.
+function whenWithin(section, margin, run) {
+  if (!('IntersectionObserver' in window)) {
+    run();
+    return () => {};
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    run();
+  }, { rootMargin: `${margin} 0px` });
+  observer.observe(section);
+  return () => observer.disconnect();
 }
-
-// The bottom of the pile falls first, so on a slow connection its pictures come
-// first. Portrait screens have their own pile.
-const FIRST = 12;
-const fallsFirst = ({ prints, tallPile }) => {
-  const tall = tallPile && window.matchMedia('(max-aspect-ratio: 1/1)').matches;
-  return new Set((tall ? tallPile : prints.map((print) => print.id)).slice(0, FIRST));
-};
 
 // "Click" for a mouse, "tap" for a finger, without knowing which at build time.
 function Press({ capital }) {
@@ -79,28 +64,56 @@ export function PhotoTable({ layout = siteLayout }) {
   const { prints } = layout;
   const panelRef = useRef(null);
   const motionRef = useRef(null);
-  const near = useNear(panelRef);
-  const first = useMemo(() => near && fallsFirst(layout), [near, layout]);
   const [heldId, setHeldId] = useState(null);
   const held = prints.find((print) => print.id === heldId);
 
-  // The drawing and motion code arrives with the thumbnails. Without it the
+  // Nothing is fetched at the top of the page. The pictures that fall first come once
+  // the visitor has left the hero or reaches for the Photography link; the rest, and
+  // the drawing and motion code, within a screen and a half. Without that code the
   // prints still lie on the table as plain pictures.
   useEffect(() => {
-    if (!near) return undefined;
+    const panel = panelRef.current;
+    const thumbs = openThumbs(layout, Array.from(panel.querySelectorAll('.print-photo img')));
+    const unmounted = new AbortController();
+    const start = () => thumbs.start();
+    const link = document.querySelector('nav a[href="#photography"]');
+    for (const type of ['pointerenter', 'touchstart', 'focus']) {
+      link?.addEventListener(type, start, { passive: true, once: true, signal: unmounted.signal });
+    }
     let gone = false;
-    import('./photoTableMotion.js').then(
-      ({ createPhotoTable }) => {
-        if (gone) return;
-        motionRef.current = createPhotoTable(panelRef.current, layout, setHeldId);
-      },
-      () => panelRef.current?.classList.add('is-plain'),
-    );
+    const table = () => {
+      import('./photoTableMotion.js').then(
+        ({ createPhotoTable }) => {
+          if (gone) return;
+          panel.classList.remove('is-plain');
+          motionRef.current = createPhotoTable(panel, layout, setHeldId, thumbs);
+        },
+        () => {
+          if (gone) return;
+          panel.classList.add('is-plain');
+          // Probably no connection: another round when it is back.
+          window.addEventListener('online', () => {
+            thumbs.retry();
+            table();
+          }, { once: true, signal: unmounted.signal });
+        },
+      );
+    };
+    const watches = [
+      whenWithin(panel, '225%', start),
+      whenWithin(panel, '150%', () => {
+        table(); // first in the line: nothing falls without it
+        thumbs.all();
+      }),
+    ];
     return () => {
       gone = true;
+      unmounted.abort();
+      for (const unwatch of watches) unwatch();
+      thumbs.dispose();
       motionRef.current?.dispose();
     };
-  }, [near]);
+  }, []);
 
   return (
     <section
@@ -137,8 +150,6 @@ export function PhotoTable({ layout = siteLayout }) {
             >
               <span className="print-photo">
                 <img
-                  fetchPriority={first ? (first.has(print.id) ? 'high' : 'low') : undefined}
-                  src={near ? `/images/gallery/${print.id}-thumb.webp` : undefined}
                   alt=""
                   width={print.portrait ? 862 : 1100}
                   height={print.portrait ? 1300 : 730}
