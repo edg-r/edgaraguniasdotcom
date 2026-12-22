@@ -53,6 +53,7 @@
 }
 
 .work-row {
+  --title-size: clamp(20px, 3.1vw, 28px);
   position: absolute;
   inset: 0 0 auto;
   display: grid;
@@ -72,25 +73,44 @@
   outline-offset: -2px;
 }
 
-.work-name {
+.work-title {
+  display: grid;
   grid-area: 1 / 1;
-  padding-bottom: 0.3rem;
-  color: rgb(245 241 232 / 66%);
-  font-size: 0.875rem;
-  line-height: 1.3;
+  gap: 0.3rem;
 }
 
-.work-finding {
-  grid-area: 2 / 1;
+.work-name {
   color: #a5a198;
-  font-size: clamp(20px, 3.1vw, 28px);
+  font-size: var(--title-size);
   letter-spacing: -0.035em;
   line-height: 1.14;
   text-wrap: balance;
 }
 
+.work-published {
+  color: rgb(245 241 232 / 60%);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.work-text {
+  display: block;
+  grid-area: 2 / 1 / auto / -1;
+  padding-top: 0.6rem;
+}
+
+.work-finding {
+  display: block;
+  color: rgb(245 241 232 / 66%);
+  font-size: 1.0625rem;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
 .work-up {
-  grid-area: 2 / 2;
+  grid-area: 1 / 2;
   width: 16px;
   height: 16px;
   margin-top: 0.3rem;
@@ -99,8 +119,12 @@
   stroke-width: 1.5;
 }
 
-.work-row.is-open .work-finding {
+.work-row.is-open .work-name {
   color: #fff;
+}
+
+.work-row.is-open .work-finding {
+  color: #f5f1e8;
 }
 
 .work-row.is-open .work-up {
@@ -108,7 +132,7 @@
 }
 
 @media (hover: hover) {
-  .work-row:hover .work-finding {
+  .work-row:hover .work-name {
     color: #fff;
   }
 
@@ -118,27 +142,21 @@
 }
 
 .work-more {
-  grid-area: 3 / 1 / auto / -1;
   display: grid;
   gap: 0.6rem;
+  justify-items: start;
   padding-top: 0.6rem;
 }
 
-.work-method {
-  max-width: 50rem;
-  color: rgb(245 241 232 / 78%);
+.work-method,
+.work-open {
   font-size: 0.9rem;
   line-height: 1.45;
-  text-wrap: pretty;
 }
 
-.work-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 0.9rem;
-  line-height: 1.45;
+.work-method {
+  color: rgb(245 241 232 / 78%);
+  text-wrap: pretty;
 }
 
 .work-open {
@@ -146,13 +164,6 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
-}
-
-.work-published {
-  color: rgb(245 241 232 / 66%);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* Wide screens: the picture takes the height the rows leave, so every project
@@ -176,32 +187,45 @@
     aspect-ratio: auto;
   }
 
+  /* The title, then its explanation beside it. The title column fits the longest name. */
   .work-row {
-    grid-template-columns: minmax(0, 1fr) 17.5rem 16px;
+    --title-size: clamp(21.5px, calc(3.5svh - 8px), 25px);
+    grid-template-columns: calc(18.4 * var(--title-size)) minmax(0, 1fr) 16px;
+    align-items: baseline;
     padding: 0.8rem 0 0.85rem;
   }
 
-  .work-name {
+  .work-title {
+    gap: 0.2rem;
+  }
+
+  .work-text {
     grid-area: 1 / 2;
-    padding: 0.3rem 0 0;
+    padding: 0;
   }
 
   .work-finding {
-    grid-area: 1 / 1;
-    font-size: clamp(21.5px, calc(3.5svh - 8px), 28px);
+    font-size: 1rem;
   }
 
   .work-up {
     grid-area: 1 / 3;
-  }
-
-  .work-method {
-    max-width: 64rem;
+    align-self: start;
   }
 
   .work-more {
-    grid-area: 2 / 1 / auto / -1;
     gap: 0.35rem;
     padding-top: 0.4rem;
+  }
+
+  .work-method {
+    text-wrap: balance;
+  }
+}
+
+/* Phones: more of the list on the first screen. */
+@media (max-width: 760px) {
+  #work.work-panel {
+    padding-block: 2.25rem;
   }
 }

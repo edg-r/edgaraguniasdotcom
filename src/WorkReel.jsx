@@ -155,16 +155,18 @@ export function WorkReel({ projects, Preview, onIntent }) {
               chooseRef.current?.(n);
             }}
           >
-            <span className="work-name">{project.name}</span>
-            <span className="work-finding">{project.finding}</span>
+            <span className="work-title">
+              <span className="work-name">{project.name}</span>
+              <time className="work-published">{project.published}</time>
+            </span>
             <svg className="work-up" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path d="M8 14V2.5M3 7.5l5-5 5 5" />
             </svg>
-            <span className="work-more">
-              <span className="work-method">{project.method}</span>
-              <span className="work-foot">
+            <span className="work-text">
+              <span className="work-finding">{project.finding}</span>
+              <span className="work-more">
+                <span className="work-method">{project.method}</span>
                 <span className="work-open">{project.open}</span>
-                <time className="work-published">{project.published}</time>
               </span>
             </span>
           </a>

@@ -8,10 +8,16 @@ export function measureRows(list) {
   const rows = Array.from(list.children, (el) => {
     const full = el.offsetHeight;
     const more = el.querySelector('.work-more').offsetHeight;
-    return { full, more, height: (o) => full - more * (1 - o) };
+    const [title, text] = ['.work-title', '.work-text'].map((name) => {
+      const part = el.querySelector(name);
+      return part.offsetTop + part.offsetHeight;
+    });
+    // Beside each other or one above the other, the lower of the two ends the row.
+    const end = (o) => Math.max(title, text - more * (1 - o));
+    return { height: (o) => full - end(1) + end(o) };
   });
   const one = rows.slice(0, rows.length / 2); // each row is in the list twice
-  const height = one.reduce((sum, r) => sum + r.full - r.more, 0) + Math.max(...one.map((r) => r.more));
+  const height = one.reduce((sum, r) => sum + r.height(0), 0) + Math.max(...one.map((r) => r.height(1) - r.height(0)));
   list.parentElement.style.setProperty('--reel-height', `${height}px`);
   return rows;
 }
