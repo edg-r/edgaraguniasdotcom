@@ -909,7 +909,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs, ways) {
         putBack();
       } else if (event.key === 'Tab') {
         event.preventDefault();
-        const next = document.activeElement === putBackButton ? held.card : putBackButton;
+        const next = putBackButton && document.activeElement !== putBackButton ? putBackButton : held.card;
         next.focus({ preventScroll: true });
       } else if (arrow) {
         event.preventDefault();

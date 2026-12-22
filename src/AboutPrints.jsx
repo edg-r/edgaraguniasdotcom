@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Hand, Press, Print } from './PrintParts.jsx';
+import { Hand, Print } from './PrintParts.jsx';
 import { openThumbs } from './photoThumbs.js';
 
 // From the bottom of the pile up. `paper` is width and height as shares of the long side
@@ -126,16 +126,13 @@ export function AboutPrints({ started, lockup, onHeld }) {
       </ul>
       <Hand
         held={held}
-        onPutBack={() => motionRef.current?.putBack()}
         caption={held && (
           <p className="table-hand-caption">
             <span>{held.location}</span>
             <span>{held.description}</span>
           </p>
         )}
-      >
-        Drag to turn it. <Press capital /> beside it to put it down there.
-      </Hand>
+      />
       <p className="visually-hidden" id="about-prints-keys">
         Enter picks the print up. Arrow keys move it.
       </p>

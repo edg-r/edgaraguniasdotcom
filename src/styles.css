@@ -193,12 +193,6 @@ a:focus-visible {
   text-align: center;
 }
 
-/* One line on the smallest phones too: a second one would run into the caption. */
-.table-hand-caption + .table-hand-hint {
-  font-size: min(0.875rem, 3.5vw);
-  white-space: nowrap;
-}
-
 .hero-content {
   position: relative;
   z-index: 3;

@@ -29,18 +29,23 @@ export function Print({ print, inert, keys, pixels: [width, height], style }) {
   );
 }
 
+// About gives neither `onPutBack` nor a hint: a tap on the print or Escape puts it back.
 export function Hand({ held, onPutBack, caption, children }) {
   return (
     <>
       <div className="table-dim" aria-hidden="true" />
       <div className="table-hand" inert={!held}>
-        <button className="pill-link table-put-back" type="button" onClick={onPutBack}>
-          Put back
-        </button>
+        {onPutBack && (
+          <button className="pill-link table-put-back" type="button" onClick={onPutBack}>
+            Put back
+          </button>
+        )}
         {caption}
-        <p className="table-hand-hint" aria-hidden="true">
-          {children}
-        </p>
+        {children && (
+          <p className="table-hand-hint" aria-hidden="true">
+            {children}
+          </p>
+        )}
       </div>
       <p className="visually-hidden" role="status">
         {held ? 'Picked up. Arrow keys turn the print. Escape puts it back.' : ''}
