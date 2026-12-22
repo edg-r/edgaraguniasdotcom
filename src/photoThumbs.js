@@ -10,6 +10,7 @@ const HEAD_START = 4000; // longest the rest wait for the first ones, ms: they w
 // `images` are the pictures of the plain prints, in the order of `layout.prints`.
 export function openThumbs(layout, images) {
   let stopped = false;
+  const ended = new AbortController();
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   const thumbs = new Map(layout.prints.map(({ id }, i) => [id, { image: images[i], priority: 'low', coming: null, request: null, failed: false }]));
 
@@ -21,7 +22,10 @@ export function openThumbs(layout, images) {
       try {
         const answer = await fetch(attempt ? `${address}?retry=${attempt}` : address, { priority: thumb.priority, signal: request.signal });
         thumb.request = null;
-        if (answer.ok) return await answer.blob();
+        if (answer.ok) {
+          const blob = await answer.blob();
+          if (stopped || await show(thumb, blob)) return blob;
+        }
         pause = Math.max(pause, Math.min(5, Number(answer.headers.get('Retry-After')) || 0) * 1000);
       } catch {
         if (request.signal.aborted) { // only to ask again sooner: see `hurry`
@@ -43,20 +47,29 @@ export function openThumbs(layout, images) {
     thumb.request?.abort();
   };
 
-  const show = (thumb, blob) => {
-    const { image } = thumb;
-    // Hidden, the button of a missing print is out of reach of the keyboard too.
-    image.closest('.print').style.visibility = blob ? '' : 'hidden';
-    if (!blob) return;
-    image.src = URL.createObjectURL(blob);
-    image.addEventListener('load', () => URL.revokeObjectURL(image.src), { once: true });
+  // Resolves once the plain print has its picture, or to false if the file is no picture.
+  const show = ({ image }, blob) => new Promise((resolve) => {
+    const address = URL.createObjectURL(blob);
+    const done = (isGood) => {
+      URL.revokeObjectURL(address);
+      resolve(isGood);
+    };
+    image.addEventListener('load', () => done(true), { once: true, signal: ended.signal });
+    image.addEventListener('error', () => done(false), { once: true, signal: ended.signal });
+    image.src = address;
+  });
+
+  // Hidden, the button of a print without a picture is out of reach of the keyboard too.
+  const hide = ({ image }, isHidden) => {
+    image.closest('.print').style.visibility = isHidden ? 'hidden' : '';
   };
+  for (const thumb of thumbs.values()) hide(thumb, true);
 
   const get = (id) => {
     const thumb = thumbs.get(id);
     thumb.coming ??= download(`/images/gallery/${id}-thumb.webp`, thumb).then((blob) => {
       thumb.failed = !blob;
-      if (!stopped) show(thumb, blob);
+      if (!stopped) hide(thumb, !blob);
       return blob;
     });
     return thumb.coming;
@@ -96,12 +109,18 @@ export function openThumbs(layout, images) {
       Object.assign(thumbs.get(id), { coming: null, priority: 'high' });
       return get(id);
     },
+    // The file is there but could not be drawn.
+    spoil(id) {
+      thumbs.get(id).failed = true;
+      hide(thumbs.get(id), true);
+    },
     // Another round for every picture that could not be had.
     retry() {
       for (const [id, thumb] of thumbs) if (thumb.failed) this.again(id);
     },
     dispose() {
       stopped = true;
+      ended.abort();
       for (const { request } of thumbs.values()) request?.abort();
     },
   };

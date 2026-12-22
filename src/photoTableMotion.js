@@ -104,6 +104,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     tr: 0,
     moved: false,
     waiting: true, // not on the table yet, and not shown
+    here: false, // its picture has arrived
     ready: false, // its picture is on the graphics card
     missing: false, // its picture could not be had: it stays off the table
     late: false, // others have stopped waiting for its picture
@@ -1143,7 +1144,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     queue = null;
     dropped = true;
     for (const print of prints) {
-      if (print.missing || (renderer && !print.ready)) continue;
+      if (renderer ? !print.ready : !print.here) continue;
       if (print.fall || print.waiting) {
         Object.assign(print.now, { x: print.tx, y: print.ty, r: print.tr, p: 0, l: 0, rx: 0, ry: 0 });
       }
@@ -1675,24 +1676,43 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     for (const print of prints) print.dirty = true;
   };
 
-  // The thumbnail, decoded away from the page's own thread.
+  // The thumbnail, decoded away from the page's own thread where the browser can.
   const pictureOf = async (print) => {
     const file = await thumbs.get(print.data.id);
-    return file && createImageBitmap(file).catch(() => null);
+    if (!file) return null;
+    try {
+      if (window.createImageBitmap) return await createImageBitmap(file);
+    } catch {
+      // The plain print's own picture may still do.
+    }
+    const { img } = print;
+    await img.decode?.().catch(() => {});
+    if (img.complete && img.naturalWidth) return img;
+    thumbs.spoil(print.data.id);
+    return null;
   };
 
   // Hand each thumbnail over as it arrives, usually well before it is needed.
   let turnToUpload = Promise.resolve();
   const bring = async (print) => {
     const mine = renderer;
-    const picture = await pictureOf(print);
+    const picture = await (mine ? pictureOf(print) : thumbs.get(print.data.id));
     // One to a frame, so prints can already be falling meanwhile.
     turnToUpload = turnToUpload.then(async () => {
-      if (disposed || renderer !== mine) return;
+      if (disposed) return;
       print.missing = !picture;
+      print.here = Boolean(picture);
+      if (!renderer) { // lost, or never there: it lies on the table as a plain print
+        if (picture) showAll();
+        return;
+      }
+      if (renderer !== mine) { // a new one came meanwhile
+        bring(print);
+        return;
+      }
       if (picture) {
         mine.setThumb(print.index, picture);
-        picture.close();
+        picture.close?.();
         print.ready = true;
         print.awake = true;
         if (dropped) join(print);
@@ -1727,7 +1747,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   // Ask again for pictures that could not be had: the visitor is back at the table,
   // or the connection is back.
   const retryMissing = () => {
-    if (!onScreen || !renderer) return;
+    if (!onScreen || starting) return;
     for (const print of prints) {
       if (!print.missing) continue;
       print.missing = false;
@@ -1766,15 +1786,22 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     const fresh = await makeRenderer();
     if (!fresh) return;
     // The plain prints stay until every picture is back on the card.
+    const late = prints.filter((print) => !print.here);
+    for (const print of prints) print.ready = false;
     for (const print of prints) {
-      const picture = print.missing ? null : await pictureOf(print);
+      const picture = print.here ? await pictureOf(print) : null;
       if (disposed || fresh.isLost()) return;
-      if (picture) fresh.setThumb(print.index, picture);
-      picture?.close();
-      print.missing = !picture;
-      print.ready = Boolean(picture);
+      if (!picture) {
+        if (print.here) Object.assign(print, { here: false, missing: true, waiting: true });
+        continue;
+      }
+      fresh.setThumb(print.index, picture);
+      picture.close?.();
+      print.ready = true;
     }
     useRenderer(fresh);
+    // Pictures on their way find the new renderer by themselves; others arrived just now.
+    for (const print of late) if (print.here) bring(print);
     for (const print of prints) {
       stopCopies(print);
       if (print === held) showCopies(print);
@@ -1836,7 +1863,10 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     if (fresh) {
       useRenderer(fresh);
       loadThumbs();
-    } else if (!renderer) goPlain();
+    } else if (!renderer) {
+      goPlain();
+      prints.forEach(bring);
+    }
     prints.forEach(paint);
     panel.classList.add('is-ready');
     wake();
