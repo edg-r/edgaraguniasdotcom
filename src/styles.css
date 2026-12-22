@@ -90,22 +90,24 @@ a:focus-visible {
   transform: translate3d(0, calc((1 - var(--about-progress)) * 100%), 0);
 }
 
-/* The blurred copy under a photograph that is still on its way. */
+/* The blurred copy under a photograph that is still on its way, a little larger so
+   that its soft edge falls outside the screen. */
 .is-coming::before {
   position: absolute;
   z-index: 0;
   inset: 0;
   background: 50% 52% / cover no-repeat url('./previews/img-3327.webp');
   content: '';
+  filter: blur(1.2vmax);
   pointer-events: none;
-  transform: translate3d(0, calc(var(--about-progress) * -100%), 0);
+  transform: translate3d(0, calc(var(--about-progress) * -100%), 0) scale(1.05);
 }
 
 .is-coming-about-portrait::before {
   z-index: 1;
   background-image: url('./previews/about-portrait.webp');
   background-position: 50% 50%;
-  transform: translate3d(0, calc((1 - var(--about-progress)) * 100%), 0);
+  transform: translate3d(0, calc((1 - var(--about-progress)) * 100%), 0) scale(1.05);
 }
 
 .about-copy {
