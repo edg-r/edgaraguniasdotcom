@@ -1486,6 +1486,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
 
   function render() {
     if (!renderer) return;
+    renderer.resize(size.canvasW, size.canvasH); // does nothing unless the screen's pixels changed
     const low = [];
     const high = [];
     const sheet = (print, from = -9, to = 9) => {
@@ -1854,6 +1855,16 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   listen(reduceQuery, 'change', onReduceChange);
   listen(canvas, 'webglcontextlost', onContextLost);
   listen(canvas, 'webglcontextrestored', onContextRestored);
+
+  // Dragged to another screen, the window can keep its size while the pixels change.
+  const watchDensity = () => {
+    const same = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    listen(same, 'change', () => {
+      measure();
+      watchDensity();
+    }, { once: true });
+  };
+  watchDensity();
 
   measure();
   stack();
