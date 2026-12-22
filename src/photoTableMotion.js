@@ -22,10 +22,11 @@ import {
   createSheet,
   extent,
   footprintContains,
-  heightAt,
+  groundUnder,
   MAX_TIP,
   meshContains,
   overlaps,
+  readyGround,
   shapeSheet,
   sideOf,
   surface,
@@ -150,6 +151,13 @@ export function createPhotoTable(panel, layout, onHeld) {
   let ignoreClickUntil = 0;
   let renderer = null;
   let disposed = false;
+  // Asking for the scroll position after writing styles makes the browser work the
+  // styles out twice, so the loop asks once, first.
+  const scroll = { x: 0, y: 0 };
+  const readScroll = () => {
+    scroll.x = window.scrollX;
+    scroll.y = window.scrollY;
+  };
   let view = { x: 0, y: 0, z: 2000, top: 0, seen: 0 };
 
   // Bends, covered layers and the fall need the drawn sheets and full motion.
@@ -227,6 +235,7 @@ export function createPhotoTable(panel, layout, onHeld) {
       }
       print.awake = true;
     }
+    readScroll();
     if (old.w && renderer) render();
     wake();
   };
@@ -940,8 +949,8 @@ export function createPhotoTable(panel, layout, onHeld) {
     const { now, speed } = print;
 
     if (print.mode === 'held') {
-      const x = size.viewW / 2 + window.scrollX - size.left;
-      const y = size.viewH / 2 + window.scrollY - size.top;
+      const x = size.viewW / 2 + scroll.x - size.left;
+      const y = size.viewH / 2 + scroll.y - size.top;
       spring(print, 'x', x, 9.5, 0.92, dt);
       spring(print, 'y', y, 9.5, 0.92, dt);
       spring(print, 'p', 1, 9.5, 0.92, dt);
@@ -1423,11 +1432,11 @@ export function createPhotoTable(panel, layout, onHeld) {
   // while a print is in the air it follows the screen instead, so prints can be
   // drawn above the section.
   const look = () => {
-    const seen = window.scrollY - size.panelTop;
+    const seen = scroll.y - size.panelTop;
     const drift = seen - view.seen;
     view.seen = seen;
-    view.x = size.viewW / 2 + window.scrollX - size.left;
-    view.y = size.viewH / 2 + window.scrollY - size.top;
+    view.x = size.viewW / 2 + scroll.x - size.left;
+    view.y = size.viewH / 2 + scroll.y - size.top;
     // Nearer the table, so lifted edges stand out; further from a held print.
     view.z = Math.max(size.viewW, size.viewH, 900) * mix(1.15, 1.75, dimAmount());
     const rest = size.panelH - size.canvasH;
@@ -1439,7 +1448,11 @@ export function createPhotoTable(panel, layout, onHeld) {
     }
   };
 
-  const dimAmount = () => clamp(Math.max(...prints.map((print) => print.now.p)), 0, 1);
+  const dimAmount = () => {
+    let up = 0;
+    for (const print of prints) if (print.now.p > up) up = print.now.p;
+    return Math.min(1, up);
+  };
 
   function render() {
     if (!renderer) return;
@@ -1474,28 +1487,13 @@ export function createPhotoTable(panel, layout, onHeld) {
       (print.now.p > 0.015 ? high : low).push(sheet(print, last && lineOf(print.rise, last)));
     }
     renderer.draw({
-      origin: [size.left - window.scrollX, size.top - size.panelTop - view.top],
+      origin: [size.left - scroll.x, size.top - size.panelTop - view.top],
       eye: [view.x, view.y, view.z],
       layers: [...low, ...high],
       dim: dimAmount() * DIM,
       dimFrom: low.length,
     });
   }
-
-  // Height of the paper a shadow falls on, averaged over a small patch so the
-  // shadow slides over the edges of raised prints instead of breaking on them.
-  const ground = (lowers, x, y) => {
-    const patch = size.print * 0.05;
-    let sum = 0;
-    for (const [dx, dy] of [[0, 0], [patch, 0], [-patch, 0], [0, patch], [0, -patch]]) {
-      let height = 0;
-      for (const lower of lowers) {
-        height = Math.max(height, heightAt(lower, size.print, unit(), x + dx, y + dy));
-      }
-      sum += height;
-    }
-    return sum / 5;
-  };
 
   // Bend every sheet from the bottom of the pile up, so each one rests on the
   // final shape of those below it.
@@ -1523,9 +1521,9 @@ export function createPhotoTable(panel, layout, onHeld) {
       const lift = now.l * unit();
       shapeSheet(sheet, now);
       buildMesh(sheet, now.x, now.y, length, lift);
-      buildShadow(sheet, now.x, now.y, length, lift, lowers.length
-        ? (x, y) => ground(lowers, x, y)
-        : null);
+      const under = lowers.length ? readyGround(lowers, size.print, unit()) : null;
+      buildShadow(sheet, now.x, now.y, length, lift, under &&
+        ((x, y) => groundUnder(under, size.print, size.print * 0.05, x, y)));
       print.wasOver = lowers.length > 0;
       print.dirty = true;
       print.flat = sheet.tip < 0.002 && Math.abs(sheet.bow) < 0.002 && now.l < 0.01 && now.p < 0.001 &&
@@ -1546,6 +1544,7 @@ export function createPhotoTable(panel, layout, onHeld) {
 
   const tick = (time) => {
     raf = 0;
+    readScroll();
     const elapsed = reduce ? 1 / 60 : Math.min(0.05, last ? (time - last) / 1000 : 1 / 60);
     last = time;
     clock += elapsed;
@@ -1577,6 +1576,7 @@ export function createPhotoTable(panel, layout, onHeld) {
 
     if (renderer) shapeAll(elapsed);
     let anyAwake = Boolean(queue);
+    const focused = document.activeElement;
     for (const print of prints) {
       if (!print.awake) continue;
       if (print.waiting || isStill(print)) {
@@ -1589,7 +1589,9 @@ export function createPhotoTable(panel, layout, onHeld) {
           print.flat = print.mode === 'table';
         }
       }
-      paint(print);
+      // The clear buttons of prints on the move need no placing until they lie still,
+      // apart from the one in use or in focus.
+      if (!renderer || !print.awake || print === held || print === gesture?.print || print.card === focused) paint(print);
       anyAwake ||= print.awake;
     }
 

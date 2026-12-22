@@ -136,7 +136,7 @@ export function surface(sheet, u, v) {
   }
 
   const m = sheet.turn;
-  const length = Math.hypot(slopeX, slopeY, rise) || 1;
+  const length = Math.sqrt(slopeX * slopeX + slopeY * slopeY + rise * rise) || 1;
   const nx = -slopeX / length;
   const ny = -slopeY / length;
   const nz = rise / length;
@@ -321,6 +321,55 @@ export function sideOf(a, b) {
 }
 
 // Contact ------------------------------------------------------------------
+
+// The raised prints under a sheet, made ready for the many points `groundUnder` is
+// asked for: turned once, and with a circle round each to leave out what is far.
+export function readyGround(lowers, length, unit) {
+  const rad = Math.PI / 180;
+  return lowers.map(({ sheet, now }) => {
+    const a = -now.r * rad;
+    const reach = Math.sqrt(sheet.halfW * sheet.halfW + sheet.halfH * sheet.halfH) * length;
+    return {
+      sheet, x: now.x, y: now.y, c: Math.cos(a) / length, s: Math.sin(a) / length,
+      reach, tilted: Boolean(now.rx || now.ry), sx: Math.sin(now.rx * rad), sy: Math.sin(now.ry * rad),
+      lift: now.l * unit,
+    };
+  });
+}
+
+// Height of the paper a shadow falls on, averaged over a small patch so the
+// shadow slides over the edges of raised prints instead of breaking on them.
+export function groundUnder(ready, length, patch, x, y) {
+  let h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0;
+  for (let n = 0; n < ready.length; n += 1) {
+    const g = ready[n];
+    const dx = x - g.x;
+    const dy = y - g.y;
+    const far = g.reach + patch;
+    if (dx * dx + dy * dy > far * far) continue;
+    h0 = Math.max(h0, over(g, length, dx, dy));
+    h1 = Math.max(h1, over(g, length, dx + patch, dy));
+    h2 = Math.max(h2, over(g, length, dx - patch, dy));
+    h3 = Math.max(h3, over(g, length, dx, dy + patch));
+    h4 = Math.max(h4, over(g, length, dx, dy - patch));
+  }
+  return (h0 + h1 + h2 + h3 + h4) / 5;
+}
+
+function over(g, length, dx, dy) {
+  const { sheet } = g;
+  const u = dx * g.c - dy * g.s;
+  const v = dx * g.s + dy * g.c;
+  if (u > sheet.halfW || u < -sheet.halfW || v > sheet.halfH || v < -sheet.halfH) return 0;
+  let z = 0;
+  if (sheet.tip > 0.002) {
+    const f = clamp((u * sheet.tipX + v * sheet.tipY - sheet.hinge) / sheet.span, 0, 0.9999) * CURVE_STEPS;
+    const i = f | 0;
+    z = sheet.curveZ[i] + (sheet.curveZ[i + 1] - sheet.curveZ[i]) * (f - i);
+  }
+  if (g.tilted) z += v * g.sx - u * g.sy;
+  return Math.max(0, z * length + g.lift);
+}
 
 // Height of a print's paper above a point on the table, or 0 where it is not.
 export function heightAt(print, length, unit, x, y) {
