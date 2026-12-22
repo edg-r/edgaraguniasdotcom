@@ -17,9 +17,10 @@ export const MAX_TIP = 0.42; // steepest a lying print is propped up, in radians
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-export function createSheet(portrait) {
-  const w = portrait ? CARD_RATIO : 1;
-  const h = portrait ? 1 : CARD_RATIO;
+// `paper` is its width and height, where it is not the paper of the photo table. The
+// lengths of all prints on one surface are shares of the same one, `size.print`.
+export function createSheet(portrait, paper) {
+  const [w, h] = paper ?? (portrait ? [CARD_RATIO, 1] : [1, CARD_RATIO]);
   const cells = portrait ? [GRID[1], GRID[0]] : GRID;
   const shadowCells = portrait ? [SHADOW_GRID[1], SHADOW_GRID[0]] : SHADOW_GRID;
   return {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Hand, Press, Print } from './PrintParts.jsx';
 import { openThumbs } from './photoThumbs.js';
 import './photo-table.css';
 // Edgar arranges the photographs himself: `npm run arrange` writes this file.
@@ -22,16 +23,6 @@ function whenWithin(section, margin, run) {
   }, { rootMargin: `${margin} 0px` });
   observer.observe(section);
   return () => observer.disconnect();
-}
-
-// "Click" for a mouse, "tap" for a finger, without knowing which at build time.
-function Press({ capital }) {
-  return (
-    <>
-      <span className="for-mouse">{capital ? 'Click' : 'click'}</span>
-      <span className="for-touch">{capital ? 'Tap' : 'tap'}</span>
-    </>
-  );
 }
 
 const sizeStyle = ({ size }) => size && { '--wide-size': size.wide / 100, '--tall-size': size.tall / 100 };
@@ -117,20 +108,22 @@ export function PhotoTable({ layout = siteLayout }) {
 
   return (
     <section
-      className="photography-panel"
+      className="photography-panel print-surface"
       id="photography"
       aria-labelledby="photography-heading"
       ref={panelRef}
     >
       <TableIntro inert={Boolean(held)} />
 
-      <canvas className="table-canvas" aria-hidden="true" />
+      <div className="table-canvas-slot" aria-hidden="true" />
       <ul className="photo-table" aria-label="Photographs on a table" style={sizeStyle(layout)}>
         {prints.map((print) => (
-          <li
-            className={`print${print.portrait ? ' is-portrait' : ''}`}
+          <Print
+            print={print}
             key={print.id}
             inert={Boolean(held) && held !== print}
+            keys="photo-table-keys"
+            pixels={print.portrait ? [862, 1300] : [1100, 730]}
             style={{
               '--wide-x': print.wide[0],
               '--wide-y': print.wide[1],
@@ -139,50 +132,16 @@ export function PhotoTable({ layout = siteLayout }) {
               '--tall-y': print.tall[1],
               '--tall-r': `${print.tall[2]}deg`,
             }}
-          >
-            <span className="print-shadow is-contact" />
-            <span className="print-shadow is-lifted" />
-            <button
-              className="print-card"
-              type="button"
-              aria-label={print.alt}
-              aria-describedby="photo-table-keys"
-            >
-              <span className="print-photo">
-                <img
-                  alt=""
-                  width={print.portrait ? 862 : 1100}
-                  height={print.portrait ? 1300 : 730}
-                  draggable={false}
-                  decoding="async"
-                />
-                <span className="print-full" />
-                <span className="print-sheen" />
-              </span>
-            </button>
-          </li>
+          />
         ))}
       </ul>
 
-      <div className="table-dim" aria-hidden="true" />
-      <div className="table-hand" inert={!held}>
-        <button
-          className="pill-link table-put-back"
-          type="button"
-          onClick={() => motionRef.current?.putBack()}
-        >
-          Put back
-        </button>
-        <p className="table-hand-hint" aria-hidden="true">
-          Drag to turn it. <Press capital /> the table to put it down there.
-        </p>
-      </div>
+      <Hand held={held} onPutBack={() => motionRef.current?.putBack()}>
+        Drag to turn it. <Press capital /> the table to put it down there.
+      </Hand>
 
       <p className="visually-hidden" id="photo-table-keys">
         Enter picks the print up. Arrow keys move it.
-      </p>
-      <p className="visually-hidden" role="status">
-        {held ? 'Picked up. Arrow keys turn the print. Escape puts it back.' : ''}
       </p>
     </section>
   );

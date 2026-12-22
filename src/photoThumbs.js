@@ -8,7 +8,8 @@ const TRIES = 3;
 const HEAD_START = 4000; // longest the rest wait for the first ones, ms: they would share the line
 
 // `images` are the pictures of the plain prints, in the order of `layout.prints`.
-export function openThumbs(layout, images) {
+// `addressOf` says where the file of each is.
+export function openThumbs(layout, images, addressOf = (id) => `/images/gallery/${id}-thumb.webp`) {
   let stopped = false;
   const ended = new AbortController();
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -67,7 +68,7 @@ export function openThumbs(layout, images) {
 
   const get = (id) => {
     const thumb = thumbs.get(id);
-    thumb.coming ??= download(`/images/gallery/${id}-thumb.webp`, thumb).then((blob) => {
+    thumb.coming ??= download(addressOf(id), thumb).then((blob) => {
       thumb.failed = !blob;
       if (!stopped) hide(thumb, !blob);
       return blob;

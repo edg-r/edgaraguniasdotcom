@@ -1,4 +1,5 @@
-// Motion for the photo table. Every print is a small body with a position, an
+// Motion for the photo table, and for the two prints in About, which are a second,
+// smaller surface with the same paper, weight and handling. Every print is a small body with a position, an
 // angle, a height above the table, a tilt, and a bend, each a value with a
 // velocity. One loop springs those values toward wherever the print should be.
 // Nothing plays a fixed animation once it can be touched, so any movement can
@@ -16,7 +17,6 @@
 import {
   buildMesh,
   buildShadow,
-  CARD_RATIO,
   clearance,
   contact,
   createSheet,
@@ -33,7 +33,7 @@ import {
 } from './photoPaper.js';
 import { MAX_REST_ANGLE, pileFor, restSpot } from './photoPlacement.js';
 import { canCarry, openCourier } from './photoCopies.js';
-import { prepareRenderer } from './photoTableGL.js';
+import { prepareRenderer, sharedCanvas } from './photoTableGL.js';
 
 const LIFT = 0.11; // height of one unit of lift, as a share of the print
 const DROP_EVERY = 0.1; // seconds between one print entering and the next
@@ -72,10 +72,36 @@ const seeded = (seed) => {
   };
 };
 
-export function createPhotoTable(panel, layout, onHeld, thumbs) {
+// What another surface may do its own way. Everything not listed here, the feel and the
+// timing above all, is the same on every surface.
+const TABLE = {
+  // Where a print is when nobody has moved it: [x, y, degrees] in pixels.
+  placeOf: ({ data }, size) => {
+    const [x, y, r] = size.tall ? data.tall : data.wide;
+    return [(x / 100) * size.w, (y / 100) * size.h, r];
+  },
+  // The nearest spot to this one where it may stay.
+  restSpot: (print, x, y, angle, size) => restSpot(print.portrait, x, y, angle, size),
+  // The files for a print in the hand, smaller first. Either may be missing.
+  filesOf: ({ id }) => ({ hand: `/images/gallery/${id}.webp`, full: `/images/gallery/${id}-full.webp` }),
+  dropEvery: null, // seconds between two prints entering, if not worked out from how many there are
+  startWith: START_WITH,
+  settled: ({ intersectionRatio }) => intersectionRatio >= 0.45, // when it is in view enough for the drop
+  pause: 0, // and the ms it has to stay so
+  room: (viewH) => clamp(viewH * 0.08, 60, 80), // kept free above and below a print in the hand
+  // The page goes on below, and the surface can come into view while empty. So a print in
+  // the hand goes back when the visitor leaves, none is left hanging in the air, and
+  // without WebGL the plain prints drop too instead of appearing.
+  between: false,
+  measure() {}, // called whenever the surface may have changed its size
+};
+
+export function createPhotoTable(panel, layout, onHeld, thumbs, ways) {
+  const own = { ...TABLE, ...ways };
   const data = layout.prints;
   const table = panel.querySelector('.photo-table');
-  const canvas = panel.querySelector('.table-canvas');
+  const slot = panel.querySelector('.table-canvas-slot');
+  const canvas = sharedCanvas(); // here only while this surface is on the screen
   const dim = panel.querySelector('.table-dim');
   const putBackButton = panel.querySelector('.table-put-back');
   const reduceQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,7 +112,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     el,
     index: i,
     data: data[i],
-    sheet: createSheet(Boolean(data[i].portrait)),
+    sheet: createSheet(Boolean(data[i].portrait), data[i].paper),
     card: el.querySelector('.print-card'),
     contact: el.querySelector('.is-contact'),
     lifted: el.querySelector('.is-lifted'),
@@ -139,7 +165,8 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   const pile = pileOf(piledTall);
   // In a deep pile a landing moves each of its many neighbors less.
   const hush = Math.min(1, 14 / prints.length);
-  const dropEvery = Math.min(DROP_EVERY, DROP_ALL / Math.max(1, prints.length - 1));
+  const dropEvery = own.dropEvery ?? Math.min(DROP_EVERY, DROP_ALL / Math.max(1, prints.length - 1));
+  const spread = 0.4 * Math.min(DROP_EVERY, dropEvery);
 
   const size = { w: 0, h: 0, left: 0, top: 0, print: 0, tall: false, viewW: 0, viewH: 0 };
   let held = null;
@@ -172,13 +199,15 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   // Bends, covered layers and the fall need the drawn sheets and full motion.
   const paper = () => Boolean(renderer) && !reduce;
   const unit = () => size.print * LIFT;
+  const falls = () => !reduce && (Boolean(renderer) || own.between);
+  const arrived = (print) => (renderer ? print.ready : print.here);
   const lies = (print) =>
     print.mode === 'table' && !print.waiting && !print.fall && print.now.p < 0.02;
 
   // Geometry ---------------------------------------------------------------
 
   const setRest = (print, x, y, angle) => {
-    const spot = restSpot(print.portrait, x, y, angle, size);
+    const spot = own.restSpot(print, x, y, angle, size);
     print.tx = spot.x;
     print.ty = spot.y;
     print.tr = spot.r;
@@ -195,14 +224,16 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     print.home = home;
   };
 
+  const paperOf = ({ sheet }) => [sheet.halfW * 2, sheet.halfH * 2];
+
+  // The `length` of a print is what all of its shares are of: its long side on the table.
   const heldLength = (print) => {
     const room = {
       w: size.viewW - 2 * clamp(size.viewW * 0.04, 14, 64),
-      h: size.viewH - 2 * clamp(size.viewH * 0.08, 60, 80),
+      h: size.viewH - 2 * own.room(size.viewH),
     };
-    return print.portrait
-      ? Math.min(room.h, room.w / CARD_RATIO)
-      : Math.min(room.w, room.h / CARD_RATIO);
+    const [w, h] = paperOf(print);
+    return Math.min(room.w / w, room.h / h);
   };
 
   const measure = () => {
@@ -224,13 +255,13 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     size.canvasW = panel.clientWidth;
     renderer?.resize(size.canvasW, size.canvasH);
     size.tall = tallQuery.matches;
+    own.measure(size);
     // The contact shadow always keeps the print's size on the table.
-    size.print = Math.max(prints[0].contact.offsetWidth, prints[0].contact.offsetHeight);
+    size.print = Math.max(prints[0].contact.offsetWidth, prints[0].contact.offsetHeight) / Math.max(...paperOf(prints[0]));
 
     for (const print of prints) {
       if (!print.moved) {
-        const [x, y, r] = size.tall ? print.data.tall : print.data.wide;
-        setRest(print, (x / 100) * size.w, (y / 100) * size.h, r);
+        setRest(print, ...own.placeOf(print, size));
       } else {
         const { tx, ty, tr, home } = print;
         setRest(print, (home.x / old.w) * size.w, (home.y / old.h) * size.h, home.r);
@@ -479,7 +510,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
 
   // A print in the hand gets sharper in two steps: the 1800px copy, then the
   // photograph at its own full size. Neither is fetched before it is picked up.
-  const fileOf = (print, kind) => `/images/gallery/${print.data.id}${kind === 'full' ? '-full' : ''}.webp`;
+  const fileOf = (print, kind) => own.filesOf(print.data)[kind];
 
   const asImage = async (print, kind) => {
     const image = new Image();
@@ -493,16 +524,19 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
 
   const showCopies = async (print) => {
     if (print.courier || print.plain.length || print.has.full) return;
+    if (!fileOf(print, 'hand') && !fileOf(print, 'full')) return; // the one on the table is all there is
     if (renderer && canCarry()) {
       print.courier = openCourier(() => {
         print.awake = true;
         wake();
       });
-      if (!print.has.hand) print.courier.fetch('hand', fileOf(print, 'hand'), renderer.longest);
+      const next = print.has.hand || !fileOf(print, 'hand') ? 'full' : 'hand';
+      if (next === 'hand' || !print.has.hand) print.courier.fetch(next, fileOf(print, next), renderer.longest);
       return;
     }
     try {
       for (const kind of ['hand', 'full']) {
+        if (!fileOf(print, kind)) continue;
         const image = await asImage(print, kind);
         if (!image) return;
         if (!renderer) print.full.append(image);
@@ -541,8 +575,9 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     if (has.hand) print.sharp = reduce ? 1 : Math.min(1, print.sharp + elapsed / 0.18);
     if (has.full) print.fine = reduce ? 1 : Math.min(1, print.fine + elapsed / 0.25);
     if (item?.failed || (has.full && courier)) stopCopies(print);
-    else if (has.hand && print.sharp === 1 && courier?.kind !== 'full') {
-      courier?.fetch('full', fileOf(print, 'full'), renderer.longest);
+    else if (has.hand && print.sharp === 1 && courier && courier.kind !== 'full') {
+      if (!fileOf(print, 'full')) stopCopies(print);
+      else courier.fetch('full', fileOf(print, 'full'), renderer.longest);
     }
   };
 
@@ -1038,7 +1073,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       t: 0,
       // These differ by less than dropEvery, so the prints land in the order
       // they left and the pile needs no reshuffling.
-      time: any(0.53 - 0.4 * dropEvery, 0.53 + 0.4 * dropEvery),
+      time: any(0.53 - spread, 0.53 + spread),
       height: any(0.9, 1.15) * size.print,
       from: any(-0.3, 0.3),
       slideX: any(-9, 9),
@@ -1064,7 +1099,10 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     // High enough that no corner shows over the top edge of the screen, or of
     // the section when that edge is lower down.
     const near = view.z / (view.z - fall.height * 0.8);
-    fall.y0 = view.y - size.viewH / 2 / near - size.print * 0.67;
+    const { halfW, halfH } = print.sheet;
+    const reach = size.print * Math.max(0.67, Math.hypot(halfW, halfH) + 0.063);
+    // Plain prints do not come nearer the eye, they are drawn larger.
+    fall.y0 = renderer ? view.y - size.viewH / 2 / near - reach : view.y - size.viewH / 2 - reach * 1.7;
   }
 
   const drop = (print, dt) => {
@@ -1106,10 +1144,10 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       // Strictly in order, so the pile comes out as arranged even while the
       // pictures are still arriving. One that keeps the others waiting is passed
       // over from then on, until its picture is here.
-      let i = queue.findIndex((print) => print.ready || !print.late);
-      if (i >= 0 && !queue[i].ready) {
+      let i = queue.findIndex((print) => arrived(print) || !print.late);
+      if (i >= 0 && !arrived(queue[i])) {
         const waited = clock - nextDrop > PATIENCE;
-        i = waited ? queue.findIndex((print) => print.ready) : -1;
+        i = waited ? queue.findIndex(arrived) : -1;
         if (waited) for (const print of i < 0 ? queue : queue.slice(0, i)) print.late = true;
       }
       if (i >= 0) {
@@ -1124,13 +1162,13 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       }
     }
     // What is still not here joins later, each on its own.
-    if (queue.every((print) => print.late && !print.ready) && !prints.some((print) => print.fall)) queue = null;
+    if (queue.every((print) => print.late && !arrived(print)) && !prints.some((print) => print.fall)) queue = null;
   };
 
   const maybeDrop = () => {
-    if (!inView || queue || !paper() || dropped) return;
-    if (!enough && !pileOf(size.tall).slice(0, START_WITH).every((print) => print.ready || print.missing)) return;
-    if (!prints.some((print) => print.ready)) return;
+    if (!inView || queue || !falls() || dropped || starting) return;
+    if (!enough && !pileOf(size.tall).slice(0, own.startWith).every((print) => arrived(print) || print.missing)) return;
+    if (!prints.some(arrived)) return;
     repile();
     dropped = true;
     queue = [...pile];
@@ -1155,9 +1193,25 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     wake();
   };
 
+  // The visitor has gone on: whatever was still on its way is down when they return.
+  const landAll = () => {
+    if (gesture || held || !dropped) return;
+    showAll();
+    for (const print of prints) {
+      if (print.waiting || !print.awake) continue;
+      if (print.mode === 'pull') print.mode = 'table';
+      print.landing = false;
+      print.rise = null;
+      Object.assign(print.now, { x: print.tx, y: print.ty, r: print.tr, p: 0, l: 0, rx: 0, ry: 0 });
+      for (const key in print.speed) print.speed[key] = 0;
+      flatten(print.sheet);
+    }
+    if (!starting) tick(performance.now());
+  };
+
   // A picture that came after all the others were down.
   const join = (print) => {
-    if (!paper()) showAll();
+    if (!falls()) showAll();
     else if (print.waiting && !queue?.includes(print)) {
       if (!queue) nextDrop = clock;
       (queue ??= []).push(print);
@@ -1426,7 +1480,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       y = view.y + (y - view.y) * near;
     }
     const layout = print.big ? heldLength(print) : size.print;
-    const flat = print.portrait ? [CARD_RATIO, 1] : [1, CARD_RATIO];
+    const flat = paperOf(print);
     const move = (w, px, py) =>
       `translate3d(${(px - (w * flat[0]) / 2).toFixed(2)}px, ${(py - (w * flat[1]) / 2).toFixed(2)}px, 0)`;
 
@@ -1471,7 +1525,8 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     view.z = Math.max(size.viewW, size.viewH, 900) * mix(1.15, 1.75, dimAmount());
     const rest = size.panelH - size.canvasH;
     const abroad = queue || prints.some((print) => print.now.p > 0.001);
-    const top = abroad ? Math.min(rest, seen + (Math.abs(drift) < size.viewH / 2 ? drift : 0)) : rest;
+    const ahead = seen + (Math.abs(drift) < size.viewH / 2 ? drift : 0);
+    const top = abroad ? Math.min(own.between ? ahead : rest, ahead) : rest;
     if (view.top !== top) {
       view.top = top;
       canvas.style.transform = `translate3d(0, ${top}px, 0)`;
@@ -1485,7 +1540,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   };
 
   function render() {
-    if (!renderer) return;
+    if (!renderer?.has()) return;
     renderer.resize(size.canvasW, size.canvasH); // does nothing unless the screen's pixels changed
     const low = [];
     const high = [];
@@ -1656,7 +1711,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     const mine = made;
     let fresh = null;
     try {
-      fresh = await prepareRenderer(canvas, prints.map((print) => print.sheet), () => {
+      fresh = await prepareRenderer(prints.map((print) => print.sheet), () => {
         // The surface of the paper has arrived; only a print in the hand shows it.
         if (!held) return;
         held.awake = true;
@@ -1670,11 +1725,21 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     return null;
   };
 
+  // Whatever the canvas showed elsewhere is replaced before the browser paints.
+  const takeCanvas = () => {
+    if (!renderer?.take(slot)) return;
+    view.top = null;
+    readScroll();
+    look();
+    render();
+  };
+
   const useRenderer = (fresh) => {
     renderer = fresh;
     panel.classList.add('is-gl');
     renderer.resize(size.canvasW, size.canvasH);
     for (const print of prints) print.dirty = true;
+    if (onScreen) takeCanvas();
   };
 
   // The thumbnail, decoded away from the page's own thread where the browser can.
@@ -1704,7 +1769,9 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       print.missing = !picture;
       print.here = Boolean(picture);
       if (!renderer) { // lost, or never there: it lies on the table as a plain print
-        if (picture) showAll();
+        if (picture && !falls()) showAll();
+        else if (picture && dropped) join(print);
+        else maybeDrop();
         return;
       }
       if (renderer !== mine) { // a new one came meanwhile
@@ -1731,7 +1798,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     for (const coming of all) {
       coming.then(() => {
         here += 1;
-        if (here !== START_WITH) return;
+        if (here !== own.startWith) return;
         window.setTimeout(() => {
           enough = true;
           if (reduce && !dropped) showAll();
@@ -1775,7 +1842,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       print.sharp = print.fine = 0;
       if (print === held) showCopies(print);
     }
-    showAll();
+    if (dropped || !falls()) showAll();
     prints.forEach(paint);
   };
 
@@ -1873,11 +1940,8 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     starting = false;
     if (fresh) {
       useRenderer(fresh);
-      loadThumbs();
-    } else if (!renderer) {
-      goPlain();
-      prints.forEach(bring);
-    }
+    } else if (!renderer) goPlain();
+    loadThumbs();
     prints.forEach(paint);
     panel.classList.add('is-ready');
     wake();
@@ -1886,18 +1950,31 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
   const near = watch(({ isIntersecting }) => {
     onScreen = isIntersecting;
     if (onScreen) {
+      takeCanvas();
       wake();
       retryMissing();
-    }
-    else {
+    } else {
+      if (own.between) landAll();
       cancelAnimationFrame(raf);
       raf = last = 0;
     }
   }, { rootMargin: '12% 0px' });
-  const seen = watch(({ intersectionRatio }) => {
-    inView = intersectionRatio >= 0.45;
+  let pausing = 0;
+  const seen = watch((entry) => {
+    const settled = own.settled(entry);
+    if (!settled || !own.pause) {
+      window.clearTimeout(pausing);
+      pausing = 0;
+      inView = settled;
+    } else if (!pausing) {
+      pausing = window.setTimeout(() => {
+        inView = true;
+        maybeDrop();
+      }, own.pause);
+    }
+    if (!settled && own.between) putBack();
     maybeDrop();
-  }, { threshold: [0, 0.45, 0.6] });
+  }, { threshold: [0, 0.45, 0.6, 0.98] });
 
   return {
     putBack,
@@ -1908,6 +1985,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       near?.disconnect();
       seen?.disconnect();
       window.clearTimeout(gesture?.holdTimer);
+      window.clearTimeout(pausing);
       cancelAnimationFrame(raf);
       prints.forEach(stopCopies);
       renderer?.dispose();

@@ -30,14 +30,14 @@
 
 /* While a print is up or still falling, it may be outside the section: on its
    way to the middle of the screen, or coming in over the top edge of it. */
-.photography-panel.is-lifted,
-.photography-panel.is-raining {
+.print-surface.is-lifted,
+.print-surface.is-raining {
   z-index: 10;
   overflow-x: clip;
   overflow-y: visible;
 }
 
-/* The prints are drawn here. The buttons in the list above it stay clear and
+/* The prints are drawn here. The canvas moves to the surface that is on the screen. The buttons in the list above it stay clear and
    follow them, for focus, names, and the pointer. */
 .table-canvas {
   position: absolute;
@@ -49,7 +49,7 @@
 }
 
 /* Nothing shows before the motion code takes over, or fails to arrive. */
-.photography-panel:not(.is-ready, .is-plain) .print {
+.print-surface:not(.is-ready, .is-plain) .print {
   opacity: 0;
 }
 
@@ -74,7 +74,7 @@
 }
 
 /* Clear buttons must not make the page longer while prints fall. */
-.is-raining .photo-table {
+.is-gl.is-raining .photo-table {
   overflow: clip;
 }
 
@@ -152,6 +152,8 @@
   --x: var(--wide-x);
   --y: var(--wide-y);
   --r: var(--wide-r);
+  --at-x: calc(var(--x) * var(--table-w) / 100);
+  --at-y: calc(var(--y) * var(--table-h) / 100);
   position: absolute;
   top: 0;
   left: 0;
@@ -174,21 +176,19 @@
    laid out large in the hand and small on the table and look the same. */
 .print-card,
 .print-shadow {
-  --short: calc(var(--print) * 0.6867);
   position: absolute;
   top: 0;
   left: 0;
-  width: var(--print);
-  height: var(--short);
+  width: calc(var(--print) * var(--paper-w, 1));
+  height: calc(var(--print) * var(--paper-h, 0.6867));
   border-radius: calc(var(--print) * 0.004);
-  transform: translate(calc(var(--x) * var(--table-w) / 100 - 50%), calc(var(--y) * var(--table-h) / 100 - 50%)) rotate(var(--r));
+  transform: translate(calc(var(--at-x) - 50%), calc(var(--at-y) - 50%)) rotate(var(--r));
   will-change: transform;
 }
 
-.is-portrait > .print-card,
-.is-portrait > .print-shadow {
-  width: var(--short);
-  height: var(--print);
+.is-portrait {
+  --paper-w: 0.6867;
+  --paper-h: 1;
 }
 
 .print-shadow {
