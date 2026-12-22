@@ -1,0 +1,207 @@
+/* Work: one picture over a rolling list of projects. WorkReel.jsx places the rows. */
+
+.work-hint {
+  margin: 0;
+  color: rgb(245 241 232 / 66%);
+  font-size: 0.875rem;
+}
+
+.work-hint-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .work-hint-mouse {
+    display: none;
+  }
+
+  .work-hint-touch {
+    display: inline;
+  }
+}
+
+.work-screen {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: #000;
+}
+
+.work-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #05070a;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  will-change: transform;
+}
+
+.work-frame:not(:first-child) {
+  transform: translate3d(0, 100%, 0); /* until the script places it */
+}
+
+/* The first row's line lies under the edge of the picture. */
+.work-rows {
+  position: relative;
+  height: var(--reel-height, 24rem);
+  margin-top: -1px;
+  overflow: hidden;
+}
+
+.work-row {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  column-gap: 1.25rem;
+  padding: 1rem 0 1.1rem;
+  border-top: 1px solid rgb(255 255 255 / 20%);
+  background: #000;
+  color: inherit;
+  text-decoration: none;
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.work-row:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.work-name {
+  grid-area: 1 / 1;
+  padding-bottom: 0.3rem;
+  color: rgb(245 241 232 / 66%);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.work-finding {
+  grid-area: 2 / 1;
+  color: #a5a198;
+  font-size: clamp(20px, 3.1vw, 28px);
+  letter-spacing: -0.035em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+.work-up {
+  grid-area: 2 / 2;
+  width: 16px;
+  height: 16px;
+  margin-top: 0.3rem;
+  fill: none;
+  stroke: #a5a198;
+  stroke-width: 1.5;
+}
+
+.work-row.is-open .work-finding {
+  color: #fff;
+}
+
+.work-row.is-open .work-up {
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .work-row:hover .work-finding {
+    color: #fff;
+  }
+
+  .work-row:hover .work-up {
+    stroke: #fff;
+  }
+}
+
+.work-more {
+  grid-area: 3 / 1 / auto / -1;
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.6rem;
+}
+
+.work-method {
+  max-width: 50rem;
+  color: rgb(245 241 232 / 78%);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.work-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.work-open {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.work-published {
+  color: rgb(245 241 232 / 66%);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Wide screens: the picture takes the height the rows leave, so every project
+   is in view. Shorter windows get smaller type before they get a smaller picture. */
+@media (min-width: 900px) {
+  #work.work-panel {
+    --work-pad: clamp(1.5rem, 4svh, 3.5rem);
+    padding-block: var(--work-pad);
+  }
+
+  .work-inner .work-head {
+    margin-bottom: 1.1rem;
+  }
+
+  .work-screen {
+    height: clamp(
+      21rem,
+      calc(100svh - 2 * var(--work-pad) - 3.75rem - var(--reel-height, 24rem)),
+      calc(min(100vw - 2 * var(--page-inset), 76rem) * 0.52)
+    );
+    aspect-ratio: auto;
+  }
+
+  .work-row {
+    grid-template-columns: minmax(0, 1fr) 17.5rem 16px;
+    padding: 0.8rem 0 0.85rem;
+  }
+
+  .work-name {
+    grid-area: 1 / 2;
+    padding: 0.3rem 0 0;
+  }
+
+  .work-finding {
+    grid-area: 1 / 1;
+    font-size: clamp(21.5px, calc(3.5svh - 8px), 28px);
+  }
+
+  .work-up {
+    grid-area: 1 / 3;
+  }
+
+  .work-method {
+    max-width: 64rem;
+  }
+
+  .work-more {
+    grid-area: 2 / 1 / auto / -1;
+    gap: 0.35rem;
+    padding-top: 0.4rem;
+  }
+}

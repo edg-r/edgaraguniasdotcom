@@ -1,19 +1,19 @@
 // Starts the application once the hero photograph is on the screen, or at the first
 // sign of a visitor. scripts/prerender.mjs puts this in the page itself, in place of
 // the script tag, and fills in the address as ENTRY.
-import { closedHeight } from '../src/mosaicSize.js';
+import { restRows } from '../src/workReelSize.js';
 
 const root = document.getElementById('root');
 const hero = root.querySelector('.story-image-hero');
 const story = root.querySelector('.about-story');
-const mosaic = root.querySelector('.mosaic');
+const rows = root.querySelector('.work-rows');
 const mine = new AbortController();
 const listen = (type, run) => addEventListener(type, run, { passive: true, signal: mine.signal });
 let started = false;
 
 // Every section has its final height before the page is first laid out. Then a link to a
 // section, and the browser putting a returning visitor back where they were, need no help.
-const settle = () => { mosaic.style.height = `${closedHeight(mosaic)}px`; };
+const settle = () => restRows(rows);
 settle();
 listen('resize', settle);
 

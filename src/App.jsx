@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { AboutPrints } from './AboutPrints.jsx';
 import { JapanWorkPreview } from './JapanWorkPreview.jsx';
+import { MoroccoWorkPreview } from './MoroccoWorkPreview.jsx';
 import { PhotoTable } from './PhotoTable.jsx';
-import { WorkMosaic } from './WorkMosaic.jsx';
 import { TIDEPOOL_TOTAL, TidepoolWorkPreview } from './TidepoolWorkPreview.jsx';
+import { WorkReel } from './WorkReel.jsx';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
@@ -12,158 +13,45 @@ const navItems = [
   { href: '#photography', label: 'Photography', className: 'nav-secondary' },
 ];
 
-// Add a project here and it appears in the Work section.
+// Add a project here and it appears in the Work section. Its picture goes in WorkPreview.
 const workProjects = [
   {
     id: 'japan',
-    title: 'Japanese Investment in the U.S.',
-    short: 'Japanese Investment in the U.S.',
-    focus: 0.66,
-    kind: 'Empirical dataset & geospatial analysis',
+    name: 'Japanese Investment in the U.S.',
+    finding:
+      'No agency publishes the value of Japanese investment by state. I\u00a0documented $331.8\u00a0billion of it.',
+    method:
+      '352 investment events in 43 states and Washington, D.C., 2014 to 2026, built from primary filings, company releases, and state records.',
+    open: 'Open the map',
     published: 'Published Nov 5, 2026',
-    gap: 'No U.S. or Japanese agency publishes the value of Japanese direct investment by U.S. state. Official state data covers jobs and physical assets, but does not show individual investments.',
-    project:
-      'Built an open-source dataset of 352 documented investment events ($331.8 billion across 43 states and Washington, D.C., 2014 to 2026) from primary filings, company releases, and state records to map where investment lands.',
     href: '/japan-us-investment-map/',
   },
   {
     id: 'morocco',
-    title: 'Desert Power: Climate Adaptation and Water Scarcity in Morocco',
-    short: 'Water Scarcity in Morocco',
-    focus: 0.1,
-    kind: 'Geographic Information Systems (GIS) analysis',
+    name: 'Desert Power: Water Scarcity in Morocco',
+    finding: 'Satellite imagery shows desert farmland that the global irrigation map leaves nearly blank.',
+    method:
+      'Mapped farmland far from rivers and canals, a likely sign of groundwater pumping, with 10-meter satellite land cover.',
+    open: 'Read the study',
     published: 'Published Dec 10, 2026',
-    gap: "On a road trip in summer 2024, I saw a dying palm grove in southeastern Morocco. The global irrigation map I tested is nearly blank there, and a blank is easy to misread as no irrigation.",
-    project:
-      'Used satellite imagery to find farmland far from rivers and canals, a likely sign of groundwater pumping. In one desert province, cropland grew despite new limits on watermelon farming, suggesting that farmers switched to other crops and kept pumping.',
     href: '/morocco-groundwater/',
   },
   {
     id: 'tidepool',
-    title: 'Tidepool: Hard-to-Find Funding at UC San Diego',
-    short: 'Hidden Funding at UC San Diego',
-    focus: 0.42,
-    kind: 'Open dataset & web app',
+    name: 'Tidepool: Hidden Funding at UC San Diego',
+    finding: `${TIDEPOOL_TOTAL} paid opportunities at UC San Diego, gathered from scattered pages into one place.`,
+    method:
+      'A structured dataset linked to official pages, with deadline calendars and a server that lets Claude, ChatGPT, and Cursor query it.',
+    open: 'Open Tidepool',
     published: 'Published Dec 8, 2026',
-    gapLabel: 'Problem:',
-    gap: 'Paid opportunities at UC San Diego sit scattered across department pages, college newsletters, and office PDFs. Many go to whoever happens to hear about them.',
-    project: `Built a structured dataset of ${TIDEPOOL_TOTAL} grants, fellowships, scholarships, stipended roles, and other paid opportunities, each linked to its official page. Deployed a read-only Model Context Protocol (MCP) server on Cloudflare Workers with four tools that let Claude, ChatGPT, and Cursor query the live data. Deadlines publish as subscribable iCalendar feeds.`,
     href: '/tidepool/',
   },
 ];
 
 function WorkPreview({ id }) {
-  if (id === 'japan') {
-    return <JapanWorkPreview />;
-  }
-  if (id === 'tidepool') {
-    return <TidepoolWorkPreview />;
-  }
-  return (
-    <>
-      <img
-        loading="lazy"
-        className="work-base"
-        src="/morocco-groundwater/assets/final/se_gmia.jpg"
-        alt=""
-        width="1440"
-        height="1184"
-        decoding="async"
-      />
-      <img
-        loading="lazy"
-        className="work-top"
-        src="/morocco-groundwater/assets/final/se_lc.jpg"
-        alt=""
-        width="1440"
-        height="1184"
-        decoding="async"
-      />
-      <span className="work-split" aria-hidden="true">
-        <span className="work-split-line" />
-      </span>
-      <span className="work-tag work-tag-left">10m Satellite 2024</span>
-      <span className="work-tag work-tag-right">Global map 2023/24</span>
-    </>
-  );
-}
-
-// Pointer position goes straight to CSS custom properties in rAF, eased by
-// elapsed time. Touch input and reduced motion keep the static default.
-function useWorkPointer(ref, id) {
-  useEffect(() => {
-    if (id !== 'morocco') return undefined;
-    const frame = ref.current;
-    if (!frame) return undefined;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const target = { mx: 0.5, my: 0.5, reveal: 0.08 };
-    const now = { ...target };
-    let raf = 0;
-    let last = 0;
-    let visible = false;
-
-    const apply = () => {
-      frame.style.setProperty('--mx', now.mx.toFixed(4));
-      frame.style.setProperty('--my', now.my.toFixed(4));
-      frame.style.setProperty('--reveal', now.reveal.toFixed(4));
-    };
-    const tick = (t) => {
-      const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016);
-      last = t;
-      const k = 1 - Math.exp(-dt * 14);
-      let moving = false;
-      for (const key of ['mx', 'my', 'reveal']) {
-        const d = target[key] - now[key];
-        if (Math.abs(d) > 0.0005) {
-          now[key] += d * k;
-          moving = true;
-        } else now[key] = target[key];
-      }
-      apply();
-      if (moving && visible) raf = requestAnimationFrame(tick);
-      else {
-        raf = 0;
-        last = 0;
-      }
-    };
-    const kick = () => {
-      if (!raf && visible) raf = requestAnimationFrame(tick);
-    };
-    const onMove = (e) => {
-      if (!visible || reduce || e.pointerType === 'touch') return;
-      const r = bounds.read();
-      target.mx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-      target.my = Math.min(1, Math.max(0, (e.pageY - r.top) / r.height));
-      if (id === 'morocco') target.reveal = target.mx;
-      kick();
-    };
-    const onLeave = () => {
-      target.mx = 0.5;
-      target.my = 0.5;
-      target.reveal = 0.08;
-      kick();
-    };
-    apply();
-    const bounds = pointerBox(frame);
-    const stop = observeOnScreen(frame, (on) => {
-      visible = on;
-      frame.classList.toggle('is-on-screen', on);
-      if (on) kick();
-      else {
-        cancelAnimationFrame(raf);
-        raf = last = 0;
-      }
-    });
-    frame.addEventListener('pointermove', onMove);
-    frame.addEventListener('pointerleave', onLeave);
-    return () => {
-      bounds.dispose();
-      stop?.();
-      cancelAnimationFrame(raf);
-      frame.removeEventListener('pointermove', onMove);
-      frame.removeEventListener('pointerleave', onLeave);
-    };
-  }, [ref, id]);
+  if (id === 'japan') return <JapanWorkPreview />;
+  if (id === 'tidepool') return <TidepoolWorkPreview />;
+  return <MoroccoWorkPreview />;
 }
 
 const prefetched = new Set();
@@ -239,10 +127,7 @@ function StoryImage({ name, className, alt, fetchPriority }) {
 function pointerBox(element) {
   let box;
   const invalidate = () => { box = null; };
-  // The Work mosaic moves its cards without scrolling the page.
-  const onScroll = (e) => { if (e.target !== document) invalidate(); };
   window.addEventListener('resize', invalidate);
-  window.addEventListener('scroll', onScroll, { capture: true, passive: true });
   const observer = window.ResizeObserver && new ResizeObserver(invalidate);
   observer?.observe(element);
   return {
@@ -256,7 +141,6 @@ function pointerBox(element) {
     dispose() {
       observer?.disconnect();
       window.removeEventListener('resize', invalidate);
-      window.removeEventListener('scroll', onScroll, { capture: true });
     },
   };
 }
@@ -756,7 +640,7 @@ export function App() {
 
       <section className="work-panel" id="work" aria-labelledby="work-heading">
         <div className="work-inner">
-          <WorkMosaic projects={workProjects} Preview={WorkPreview} usePointer={useWorkPointer} onIntent={prefetchProject} />
+          <WorkReel projects={workProjects} Preview={WorkPreview} onIntent={prefetchProject} />
         </div>
       </section>
 

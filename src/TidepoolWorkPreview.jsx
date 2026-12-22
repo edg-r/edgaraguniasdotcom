@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './tidepool-preview.css';
 
-// Interactive preview for the Tidepool Work card: Tidepool's own pool and
+// Interactive picture for the Tidepool Work project: Tidepool's own pool and
 // creatures, one creature for about every 30 listings of its kind. Counts come
 // from the published data at build time (vite.config.mjs).
 const COUNTS = __TIDEPOOL_COUNTS__;
@@ -213,7 +213,6 @@ export function TidepoolWorkPreview() {
 
   useEffect(() => {
     const root = rootRef.current;
-    const card = root.closest('a');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const noHover = window.matchMedia('(hover: none)');
     let visible = false;
@@ -221,19 +220,18 @@ export function TidepoolWorkPreview() {
     let step = 0;
 
     const onMove = (e) => {
-      if (e.pointerType === 'touch') return;
       stopTour();
       const box = root.getBoundingClientRect();
-      // The picture covers the frame, so a tall frame crops its sides.
-      const scale = Math.max(box.width / VIEW_W, box.height / VIEW_H);
+      // The creatures fit inside the frame, whatever its shape.
+      const scale = Math.min(box.width / VIEW_W, box.height / VIEW_H);
       const x = (e.clientX - box.left - box.width / 2) / scale + VIEW_W / 2;
       const y = (e.clientY - box.top - box.height / 2) / scale + VIEW_H / 2;
       setActive((current) => nearestKind(x, y, current));
     };
 
-    // Touch and keyboard have no pointer, so they get a slow tour of the kinds.
+    // Touch has no hover, so it gets a slow tour of the kinds until a finger takes over.
     const updateTour = () => {
-      const wanted = visible && !reduce.matches && (noHover.matches || card.matches(':focus-visible'));
+      const wanted = visible && !reduce.matches && noHover.matches;
       if (!wanted) stopTour();
       else if (!tour) {
         tour = window.setInterval(() => {
@@ -258,17 +256,15 @@ export function TidepoolWorkPreview() {
       updateTour();
     });
     observer.observe(root);
+    root.addEventListener('pointerdown', onMove);
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerleave', rest);
-    card.addEventListener('focusin', updateTour);
-    card.addEventListener('focusout', rest);
     return () => {
       stopTour();
       observer.disconnect();
+      root.removeEventListener('pointerdown', onMove);
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerleave', rest);
-      card.removeEventListener('focusin', updateTour);
-      card.removeEventListener('focusout', rest);
     };
   }, []);
 
@@ -286,7 +282,7 @@ export function TidepoolWorkPreview() {
       <svg
         className="tp-life"
         viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio="xMidYMid meet"
         aria-hidden="true"
         focusable="false"
       >

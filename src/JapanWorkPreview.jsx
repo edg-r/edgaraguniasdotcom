@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'preact/hooks';
 import './japan-preview.css';
 
-// Interactive preview for the "Japanese Investment in the U.S." Work card.
-// Drop-in inside <span className="work-frame work-frame-japan">. No props.
+// Interactive picture for the "Japanese Investment in the U.S." Work project.
+// Drop-in inside .work-frame. No props.
 // Everything below is static markup until the effect runs, so it renders the
 // national summary under preact-render-to-string.
 
@@ -147,7 +147,6 @@ export function JapanWorkPreview() {
       meta: root.querySelector('.jp-hud-meta'),
       deal: root.querySelector('.jp-hud-deal'),
     };
-    const card = root.closest('a') || root.parentElement;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const noHover = window.matchMedia?.('(hover: none)');
 
@@ -264,7 +263,7 @@ export function JapanWorkPreview() {
     };
 
     const onMove = (e) => {
-      if (e.pointerType === 'touch' || !visible) return;
+      if (!visible) return;
       stopTour();
       const r = readBox();
       // The viewBox and the frame are both 16:10; still honour "meet" letterboxing.
@@ -279,10 +278,9 @@ export function JapanWorkPreview() {
       if (wantsTour()) startTour();
     };
 
-    // Touch screens have no hover, and keyboard focus has no pointer, so they
-    // get a slow tour of the largest hubs instead.
-    const wantsTour = () =>
-      visible && !reduce?.matches && (noHover?.matches || card.matches?.(':focus-visible'));
+    // Touch screens have no hover, so they get a slow tour of the largest hubs
+    // until a finger takes over.
+    const wantsTour = () => visible && !reduce?.matches && noHover?.matches;
     const stepTour = () => {
       const slot = tourStep % (TOUR.length + 1);
       tourStep += 1;
@@ -297,21 +295,10 @@ export function JapanWorkPreview() {
       window.clearInterval(tour);
       tour = 0;
     }
-    const onFocus = () => {
-      if (wantsTour()) {
-        stepTour();
-        startTour();
-      }
-    };
-    const onBlur = () => {
-      if (noHover?.matches && visible) return;
-      stopTour();
-      setActive(-1);
-    };
 
     const ro = window.ResizeObserver && new ResizeObserver(invalidate);
     ro?.observe(root);
-    // The mosaic moves this card, which moves the cached box.
+    // The Work list moves this picture, which moves the cached box.
     const onSlide = (e) => {
       if (e.target !== document) invalidate();
     };
@@ -339,10 +326,9 @@ export function JapanWorkPreview() {
       io.observe(root);
     } else onScreen(true);
 
+    root.addEventListener('pointerdown', onMove);
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerleave', onLeave);
-    card.addEventListener('focusin', onFocus);
-    card.addEventListener('focusout', onBlur);
 
     return () => {
       stopTour();
@@ -351,10 +337,9 @@ export function JapanWorkPreview() {
       ro?.disconnect();
       window.removeEventListener('resize', invalidate);
       window.removeEventListener('scroll', onSlide, { capture: true });
+      root.removeEventListener('pointerdown', onMove);
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerleave', onLeave);
-      card.removeEventListener('focusin', onFocus);
-      card.removeEventListener('focusout', onBlur);
     };
   }, []);
 

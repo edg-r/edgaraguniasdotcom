@@ -1,4 +1,4 @@
-/* Japan Work card preview. Scoped to .jp-preview; sits inside .work-frame-japan. */
+/* Japan Work picture. Scoped to .jp-preview; sits inside .work-frame. */
 
 .jp-preview {
   --jp-ink: #f5f1e8;
@@ -210,7 +210,7 @@
 .jp-label {
   position: absolute;
   top: 35.5%;
-  left: 5.6%;
+  left: calc((100cqw - 160cqh) / 2 + 9cqh); /* under Japan, also in a wide frame */
   color: rgb(245 241 232 / 55%);
   font-size: clamp(9px, 1.5cqw, 12px);
   letter-spacing: 0.02em;

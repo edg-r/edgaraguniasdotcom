@@ -1,4 +1,4 @@
-/* Tidepool Work card preview. Scoped to .tp-preview; sits inside .work-frame-tidepool. */
+/* Tidepool Work picture. Scoped to .tp-preview; sits inside .work-frame. */
 
 .tp-preview {
   position: absolute;
@@ -16,6 +16,15 @@
   inset: 0;
   background: radial-gradient(62% 74% at 8% 96%, rgb(2 16 21 / 88%) 38%, transparent);
   content: '';
+  pointer-events: none;
+}
+
+.tp-preview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
 }
 
@@ -99,6 +108,13 @@
 
 .tp-hud-meta {
   color: rgb(245 241 232 / 82%);
+}
+
+/* Keeps the count clear of the shells on a phone. */
+@container (max-width: 460px) {
+  .tp-hud {
+    width: 31cqw;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
