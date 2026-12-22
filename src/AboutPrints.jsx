@@ -29,7 +29,9 @@ const layout = {
 };
 
 // Fetched only for a print in the hand, where a larger file than the one on show exists.
-const files = {};
+const files = {
+  'about-family': { full: '/images/about-family-full.webp', pixels: [3626, 2905] },
+};
 
 const STILL = 150; // ms without a scroll before the drawing code may start
 

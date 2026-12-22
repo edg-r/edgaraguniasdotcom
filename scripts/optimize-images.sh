@@ -41,9 +41,21 @@ done
 # a lower quality setting without a visible difference.
 encode career-building.jpg career-building.webp 1545 72
 
-# About photo cards: one file each.
-encode about-family.jpg about-family.webp 1800
-encode about-father-and-children.jpg about-father-and-children.webp 671
+# The two About prints. Their originals are Display P3, so they are converted to sRGB
+# first: dropping the profile alone would dull them.
+about_print() {
+  local plain width="$3" height="$4"
+  plain="$(mktemp -t about-print)"
+  osascript -l JavaScript arrange/upright.js "$1" "$plain" '' > /dev/null
+  cwebp -quiet -metadata none -q "$5" -m 6 -sharp_yuv -resize "$width" "$height" "$plain" -o "public/images/$2.webp"
+  rm "$plain"
+}
+about_print source-images/about-family.jpg about-family 1800 1442 82
+about_print source-images/about-father-and-children.jpg about-father-and-children 671 1024 82
+# Every pixel of the class photograph, for a print in the hand. Its original stays out of
+# this public repository. IMG_7445.HEIC beside it is the uncropped shot: do not use it.
+family="$HOME/Pictures/Wallpapers/IMG_7445 2.heic"
+if [ -f "$family" ]; then about_print "$family" about-family-full 3626 2905 93; fi
 
 cwebp -quiet -q 88 -m 6 -sharp_yuv source-images/work-japan-map.jpg -o public/images/work-japan-map.webp
 
