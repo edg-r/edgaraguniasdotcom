@@ -7,14 +7,15 @@ export const MAX_REST_ANGLE = 14;
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-// Half the space a print covers once turned.
-export const halfBox = (portrait, angle, length) => {
-  const w = (portrait ? CARD_RATIO : 1) * length;
-  const h = (portrait ? 1 : CARD_RATIO) * length;
+// Half the space that paper of this width and height covers once turned.
+export const turnedBox = (w, h, angle) => {
   const c = Math.abs(Math.cos((angle * Math.PI) / 180));
   const s = Math.abs(Math.sin((angle * Math.PI) / 180));
   return { w: (w * c + h * s) / 2, h: (w * s + h * c) / 2 };
 };
+
+export const halfBox = (portrait, angle, length) =>
+  turnedBox((portrait ? CARD_RATIO : 1) * length, (portrait ? 1 : CARD_RATIO) * length, angle);
 
 // A print may hang off the sides a little, but always with plenty left to
 // grab, and never over the heading. `size` is the table's width and height and

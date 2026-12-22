@@ -89,6 +89,7 @@ const TABLE = {
   settled: ({ intersectionRatio }) => intersectionRatio >= 0.45, // when it is in view enough for the drop
   pause: 0, // and the ms it has to stay so
   room: (viewH) => clamp(viewH * 0.08, 60, 80), // kept free above and below a print in the hand
+  longestOf: () => Infinity, // a small photograph should not be held up too large
   // The page goes on below, and the surface can come into view while empty. So a print in
   // the hand goes back when the visitor leaves, none is left hanging in the air, and
   // without WebGL the plain prints drop too instead of appearing.
@@ -233,7 +234,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs, ways) {
       h: size.viewH - 2 * own.room(size.viewH),
     };
     const [w, h] = paperOf(print);
-    return Math.min(room.w / w, room.h / h);
+    return Math.min(room.w / w, room.h / h, own.longestOf(print, size));
   };
 
   const measure = () => {

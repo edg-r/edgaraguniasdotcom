@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { AboutPrints } from './AboutPrints.jsx';
 import { JapanWorkPreview } from './JapanWorkPreview.jsx';
 import { PhotoTable } from './PhotoTable.jsx';
 import { WorkMosaic } from './WorkMosaic.jsx';
@@ -186,30 +187,6 @@ const aboutCopy = [
   'I am passionate about international relations and thrive in multicultural environments. I pride myself on my pragmatism, communication and leadership skills, which allow me to adapt to any working environment.',
 ];
 
-const aboutPhotos = [
-  {
-    className: 'about-photo-card-family',
-    src: '/images/about-family.webp',
-    width: 1800,
-    height: 1442,
-    alt: 'A child and woman pictured at Bolling Air Force Base',
-    title: 'Bolling Airforce Base image',
-    location: '2002 Bolling Airforce Base, DC',
-    description:
-      'When my dad was still active duty and my mother was attending Georgetown.',
-  },
-  {
-    className: 'about-photo-card-father',
-    src: '/images/about-father-and-children.webp',
-    width: 671,
-    height: 1024,
-    alt: 'A father with two children at an outdoor gathering',
-    title: 'Photo with my brother and father',
-    location: '2004 Sicily, Italy - Naval Air Station Sigonella',
-    description: 'Pictured my father and my little brother Stefano',
-  },
-];
-
 // The story photographs fill the viewport with `object-fit: cover`, so on a
 // screen narrower than the 3:2 frame the picture is sized by height instead.
 // A phone held upright takes a crop of just the part it shows, and one on its side
@@ -258,62 +235,21 @@ function StoryImage({ name, className, alt, fetchPriority }) {
   );
 }
 
-function getCardOrientation(element) {
-  const transform = getComputedStyle(element).transform;
-  if (!transform || transform === 'none') {
-    return 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
-  }
-
-  const values = transform
-    .replace(/^matrix3d\(|^matrix\(|\)$/g, '')
-    .split(',')
-    .map(Number);
-
-  if (values.length === 16 && values.every(Number.isFinite)) {
-    values[12] = 0;
-    values[13] = 0;
-    values[14] = 0;
-    return `matrix3d(${values.join(', ')})`;
-  }
-
-  if (values.length === 6 && values.every(Number.isFinite)) {
-    const [a, b, c, d] = values;
-    return `matrix3d(${a}, ${b}, 0, 0, ${c}, ${d}, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)`;
-  }
-
-  return 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)';
-}
-
-function getPhotoFlightTransform(sourceRect, targetRect, origin, depth) {
-  const sourceCenterX = sourceRect.left + sourceRect.width / 2;
-  const sourceCenterY = sourceRect.top + sourceRect.height / 2;
-  const targetCenterX = targetRect.left + targetRect.width / 2;
-  const targetCenterY = targetRect.top + targetRect.height / 2;
-  const scaleX = origin.layoutWidth / targetRect.width;
-  const scaleY = origin.layoutHeight / targetRect.height;
-
-  return `translate3d(${sourceCenterX - targetCenterX}px, ${
-    sourceCenterY - targetCenterY
-  }px, ${depth}px) ${origin.orientation} scale3d(${scaleX}, ${scaleY}, 1)`;
-}
-
-// Cache the card's resting box. Account for normal document scrolling in
-// page coordinates, and keep the sticky photo deck in viewport coordinates.
-function pointerBox(element, sticky = false) {
+// Cache the card's resting box, in page coordinates to account for scrolling.
+function pointerBox(element) {
   let box;
   const invalidate = () => { box = null; };
   // The Work mosaic moves its cards without scrolling the page.
   const onScroll = (e) => { if (e.target !== document) invalidate(); };
   window.addEventListener('resize', invalidate);
   window.addEventListener('scroll', onScroll, { capture: true, passive: true });
-  if (sticky) element.addEventListener('transitionend', invalidate);
   const observer = window.ResizeObserver && new ResizeObserver(invalidate);
   observer?.observe(element);
   return {
     read() {
       if (!box) {
         const { left, top, width, height } = element.getBoundingClientRect();
-        box = { left, top: top + (sticky ? 0 : window.scrollY), width, height };
+        box = { left, top: top + window.scrollY, width, height };
       }
       return box;
     },
@@ -321,7 +257,6 @@ function pointerBox(element, sticky = false) {
       observer?.disconnect();
       window.removeEventListener('resize', invalidate);
       window.removeEventListener('scroll', onScroll, { capture: true });
-      if (sticky) element.removeEventListener('transitionend', invalidate);
     },
   };
 }
@@ -342,7 +277,6 @@ function observeOnScreen(element, onChange) {
 // a threshold, so scrolling never re-renders the page.
 function useAboutProgress(storyRef, motion) {
   const [isCopyInteractive, setIsCopyInteractive] = useState(false);
-  const [isAboutSettled, setIsAboutSettled] = useState(false);
   const motionRef = useRef(motion);
   const updateRef = useRef(null);
 
@@ -389,7 +323,6 @@ function useAboutProgress(storyRef, motion) {
       );
 
       setIsCopyInteractive(copyProgress > 0.5);
-      setIsAboutSettled(progress >= 0.98);
     };
 
     const handleScroll = () => {
@@ -414,7 +347,7 @@ function useAboutProgress(storyRef, motion) {
     updateRef.current?.();
   }, [motion]);
 
-  return { isCopyInteractive, isAboutSettled };
+  return { isCopyInteractive };
 }
 
 function useAboutLinkMotion() {
@@ -429,6 +362,7 @@ function useAboutLinkMotion() {
     aboutLinkHeight: 0,
     aboutLabelWidth: 0,
     headingHeight: 0,
+    lockupLeft: 0,
   });
 
   useLayoutEffect(() => {
@@ -522,6 +456,7 @@ function useAboutLinkMotion() {
           aboutLinkHeight: aboutRect.height,
           aboutLabelWidth: aboutLabelRect.width,
           headingHeight: headingRect.height,
+          lockupLeft: targetLeft,
         });
       } finally {
         heading.style.transform = previousHeadingTransform;
@@ -548,91 +483,6 @@ function useAboutLinkMotion() {
   }, []);
 
   return motion;
-}
-
-function useAboutPhotoReveal(isAboutSettled) {
-  const [isVisible, setIsVisible] = useState(false);
-
-  useEffect(() => {
-    if (!isAboutSettled) {
-      setIsVisible(false);
-      return undefined;
-    }
-
-    const timeout = window.setTimeout(() => setIsVisible(true), 1000);
-    return () => window.clearTimeout(timeout);
-  }, [isAboutSettled]);
-
-  return isVisible;
-}
-
-function usePhotoDeckTilt() {
-  const deckRef = useRef(null);
-
-  useEffect(() => {
-    const deck = deckRef.current;
-    if (!deck) return undefined;
-
-    const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? true;
-    const prefersReducedMotion = window.matchMedia?.(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    if (!hasFinePointer || prefersReducedMotion) return undefined;
-
-    let frame = 0;
-    let tiltX = 0;
-    let tiltY = 0;
-    let isOnScreen = false;
-    const bounds = pointerBox(deck, true);
-    const stopObserving = observeOnScreen(deck, (visible) => {
-      isOnScreen = visible;
-      if (!visible) {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
-      }
-    });
-
-    const applyTilt = () => {
-      frame = 0;
-      deck.style.setProperty('--pointer-tilt-x', `${tiltX}deg`);
-      deck.style.setProperty('--pointer-tilt-y', `${tiltY}deg`);
-    };
-
-    const scheduleTilt = () => {
-      if (isOnScreen && !frame) frame = window.requestAnimationFrame(applyTilt);
-    };
-
-    const handlePointerMove = (event) => {
-      if (!isOnScreen) return;
-      const rect = bounds.read();
-      const x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2 || 1);
-      const y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2 || 1);
-      tiltX = Math.max(-11, Math.min(11, x * 11));
-      tiltY = Math.max(-9, Math.min(9, y * -9));
-      scheduleTilt();
-    };
-
-    const resetTilt = () => {
-      tiltX = 0;
-      tiltY = 0;
-      scheduleTilt();
-    };
-
-    // Track the viewport rather than the deck itself so the hidden deck can
-    // inherit the current pointer-facing tilt before it fades in.
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerleave', resetTilt);
-
-    return () => {
-      bounds.dispose();
-      stopObserving();
-      if (frame) window.cancelAnimationFrame(frame);
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerleave', resetTilt);
-    };
-  }, []);
-
-  return deckRef;
 }
 
 function useResumeTilt() {
@@ -783,6 +633,10 @@ function useResumePicture(careerNear, cardRef) {
     let timer = 0;
     let url;
     const show = () => {
+      if (document.querySelector('.is-raining')) { // not while prints fall
+        wait();
+        return;
+      }
       setSrc(url ?? address);
       stop();
     };
@@ -817,124 +671,12 @@ export function App() {
   const { started, careerNear } = useStoryAssets();
   const storyRef = useRef(null);
   const aboutLinkMotion = useAboutLinkMotion();
-  const { isCopyInteractive, isAboutSettled } = useAboutProgress(storyRef, aboutLinkMotion);
-  const photoReveal = useAboutPhotoReveal(isAboutSettled);
-  const photoDeckRef = usePhotoDeckTilt();
+  const { isCopyInteractive } = useAboutProgress(storyRef, aboutLinkMotion);
+  const lockupRef = useRef(0);
+  lockupRef.current = aboutLinkMotion.lockupLeft;
+  const [isHolding, setIsHolding] = useState(false); // an About print, up in front of the words
   const resumeCardRef = useResumeTilt();
   const resumePicture = useResumePicture(careerNear, resumeCardRef);
-  const [selectedPhoto, setSelectedPhoto] = useState(null);
-  const [isLightboxClosing, setIsLightboxClosing] = useState(false);
-  const [photoOrigin, setPhotoOrigin] = useState(null);
-  const lightboxPanelRef = useRef(null);
-  const lightboxVisualRef = useRef(null);
-  const lightboxAnimationRef = useRef(null);
-
-  const closePhoto = useCallback(() => {
-    if (!selectedPhoto || isLightboxClosing) return;
-
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setSelectedPhoto(null);
-      setPhotoOrigin(null);
-      return;
-    }
-
-    setIsLightboxClosing(true);
-  }, [isLightboxClosing, selectedPhoto]);
-
-  useEffect(() => {
-    if (!selectedPhoto) return undefined;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    lightboxPanelRef.current?.focus();
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') closePhoto();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [closePhoto, selectedPhoto]);
-
-  useLayoutEffect(() => {
-    const visual = lightboxVisualRef.current;
-    if (!selectedPhoto || !photoOrigin || !visual) return undefined;
-
-    const targetRect = visual.getBoundingClientRect();
-    const sourceTransform = getPhotoFlightTransform(
-      photoOrigin,
-      targetRect,
-      photoOrigin,
-      0,
-    );
-    const finalTransform =
-      'translate3d(0, 0, 0) rotateZ(0deg) rotateX(1deg) rotateY(-1deg) scale(1)';
-    const prefersReducedMotion = window.matchMedia?.(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    const animation = visual.animate(
-      isLightboxClosing
-        ? [
-            { opacity: 1, transform: finalTransform },
-            { opacity: 1, transform: sourceTransform },
-          ]
-        : [
-            { opacity: 1, transform: sourceTransform },
-            { opacity: 1, transform: finalTransform },
-          ],
-      {
-        duration: prefersReducedMotion ? 1 : isLightboxClosing ? 420 : 720,
-        easing: isLightboxClosing
-          ? 'cubic-bezier(0.45, 0, 0.55, 1)'
-          : 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
-      },
-    );
-
-    lightboxAnimationRef.current = animation;
-
-    if (isLightboxClosing) {
-      animation.onfinish = () => {
-        if (lightboxAnimationRef.current !== animation) return;
-        setSelectedPhoto(null);
-        setPhotoOrigin(null);
-        setIsLightboxClosing(false);
-        lightboxAnimationRef.current = null;
-      };
-    }
-
-    return () => {
-      animation.cancel();
-      if (lightboxAnimationRef.current === animation) {
-        lightboxAnimationRef.current = null;
-      }
-    };
-  }, [isLightboxClosing, photoOrigin, selectedPhoto]);
-
-  const openPhoto = (photo, event) => {
-    const card = event.currentTarget.closest('.about-photo-card');
-    const sourceRect = card?.getBoundingClientRect();
-
-    setPhotoOrigin(
-      sourceRect
-        ? {
-            left: sourceRect.left,
-            top: sourceRect.top,
-            width: sourceRect.width,
-            height: sourceRect.height,
-            layoutWidth: card.offsetWidth,
-            layoutHeight: card.offsetHeight,
-            orientation: getCardOrientation(card),
-          }
-        : null,
-    );
-    setIsLightboxClosing(false);
-    setSelectedPhoto(photo);
-  };
-
   return (
     <main className="site-shell" id="top">
       <div
@@ -974,45 +716,14 @@ export function App() {
             aria-label="About Me"
             role="region"
             tabIndex={isCopyInteractive ? 0 : -1}
+            inert={isHolding}
           >
             {aboutCopy.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}
           </div>
 
-          <div
-            className={`about-photo-deck${photoReveal ? ' is-visible' : ''}`}
-            ref={photoDeckRef}
-            aria-hidden={!photoReveal}
-          >
-            {aboutPhotos.map((photo) => (
-              <figure
-                className={`about-photo-card ${photo.className}${
-                  selectedPhoto?.src === photo.src ? ' is-modal-source' : ''
-                }`}
-                key={photo.src}
-              >
-                <button
-                  className="about-photo-trigger"
-                  type="button"
-                  onClick={(event) => openPhoto(photo, event)}
-                  aria-label={`Enlarge ${photo.title}`}
-                >
-                  <img
-                    loading="lazy"
-                    src={started ? photo.src : undefined}
-                    alt={photo.alt}
-                    width={photo.width}
-                    height={photo.height}
-                    decoding="async"
-                    fetchPriority="low"
-                  />
-                </button>
-              </figure>
-            ))}
-          </div>
-
-          <div className="hero-content">
+          <div className="hero-content" inert={isHolding}>
             <h1>
               <a className="name-link" href="#top">
                 Edgar Agunias
@@ -1038,33 +749,7 @@ export function App() {
           <div className="about-target" aria-hidden="true" />
         </div>
 
-        {selectedPhoto ? (
-          <div
-            className={`photo-lightbox${isLightboxClosing ? ' is-closing' : ''}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label={selectedPhoto.title || selectedPhoto.alt}
-            onClick={closePhoto}
-          >
-            <div className="photo-lightbox-backdrop" aria-hidden="true" />
-            <div className="photo-lightbox-panel" ref={lightboxPanelRef} tabIndex={-1}>
-              <div className="photo-lightbox-visual" ref={lightboxVisualRef}>
-                <img
-                  className="photo-lightbox-image"
-                  decoding="async"
-                  src={selectedPhoto.src}
-                  alt={selectedPhoto.alt}
-                />
-              </div>
-              {selectedPhoto.location || selectedPhoto.description ? (
-                <div className="photo-lightbox-caption">
-                  <span>{selectedPhoto.location}</span>
-                  <span>{selectedPhoto.description}</span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+        <AboutPrints started={started} lockup={() => lockupRef.current} onHeld={setIsHolding} />
 
         <span className="about-anchor" id="about" aria-hidden="true" />
       </div>
