@@ -10,7 +10,15 @@ const TOOTH = 1; // relief of the paper surface
 const SHEEN = 1; // soft light that crosses the paper as it is turned
 const TOOTH_TILES = 7; // repeats of the relief along a print: more is finer
 
-const MAX_PIXELS = 9e6;
+// Enough for a 2560 by 1440 window at two pixels to the point, so that a print in
+// the hand is drawn with the screen's own pixels.
+const MAX_PIXELS = 16e6;
+
+// The longest side of a full-size photograph on the graphics card. Every file fits
+// whole within the first. Phones and tablets have far less memory, and the second
+// is still more than their screens can show.
+const FULL_SIDE = 8192;
+const FULL_SIDE_TOUCH = 4096;
 
 const VIEW = `
 uniform vec2 uCanvas;   // canvas size, CSS px
@@ -36,6 +44,7 @@ ${VIEW}
 out vec3 vNormal;
 out vec2 vPaper;
 out vec3 vAt;
+invariant gl_Position; // the depth pass must land on the same spot
 void main() {
   vAt = aAt;
   vNormal = aNormal;
@@ -67,8 +76,8 @@ uniform float uMatte;   // 0 on the table, 1 in the hand
 uniform sampler2D uTooth;
 uniform float uLength;
 uniform float uSharp;
-uniform sampler2D uThumb;
-uniform sampler2D uFull;
+uniform sampler2D uUnder; // the copy shown so far, and a better one coming over it
+uniform sampler2D uOver;
 out vec4 color;
 const vec3 LIGHT = normalize(vec3(-0.27, -0.42, 1.0));
 const vec3 SHINE = normalize(vec3(-0.2, -0.3, 1.0));
@@ -99,8 +108,8 @@ void main() {
 
   vec2 photo = uHalf - 0.027;
   vec2 uv = vPaper / (2.0 * photo) * uCrop + 0.5;
-  vec3 picture = texture(uThumb, uv, -0.6).rgb;
-  if (uSharp > 0.0) picture = mix(picture, texture(uFull, uv, -0.6).rgb, uSharp);
+  vec3 picture = texture(uUnder, uv, -0.6).rgb;
+  if (uSharp > 0.0) picture = mix(picture, texture(uOver, uv, -0.6).rgb, uSharp);
   vec2 inner = photo - abs(vPaper);
   vec2 soft = max(fwidth(vPaper), vec2(1e-5));
   vec2 within = clamp(inner / soft + 0.5, 0.0, 1.0);
@@ -125,6 +134,10 @@ void main() {
   base *= 1.0 - 0.2 * (1.0 - smoothstep(0.0, 1.1, rim));
   color = vec4(clamp(base, 0.0, 1.0), 1.0);
 }`;
+
+const DEPTH_FRAG = `#version 300 es
+precision lowp float;
+void main() {}`;
 
 const SHADOW_VERT = `#version 300 es
 precision highp float;
@@ -250,9 +263,10 @@ export function createRenderer(canvas, sheets) {
     return { made, at };
   };
   const sheetProgram = program(SHEET_VERT, SHEET_FRAG);
+  const depthProgram = program(SHEET_VERT, DEPTH_FRAG);
   const shadowProgram = program(SHADOW_VERT, SHADOW_FRAG);
   const fillProgram = program(FILL_VERT, FILL_FRAG);
-  if (!sheetProgram || !shadowProgram || !fillProgram) return null;
+  if (!sheetProgram || !depthProgram || !shadowProgram || !fillProgram) return null;
 
   const buffer = (target, data, usage) => {
     const made = gl.createBuffer();
@@ -283,7 +297,7 @@ export function createRenderer(canvas, sheets) {
     gl.vertexAttribPointer(index, size, gl.FLOAT, false, stride, offset);
   };
   const parts = sheets.map((sheet) => {
-    const part = { sheet, sharp: 0, thumb: null, full: null };
+    const part = { sheet, thumb: null, hand: null, full: null, coming: null };
     part.mesh = gl.createVertexArray();
     gl.bindVertexArray(part.mesh);
     part.meshData = buffer(gl.ARRAY_BUFFER, sheet.mesh, gl.DYNAMIC_DRAW);
@@ -308,18 +322,27 @@ export function createRenderer(canvas, sheets) {
   const empty = gl.createVertexArray();
 
   const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
-  const upload = (image) => {
+  const photograph = () => {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
-    gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     return texture;
   };
+  const upload = (image) => {
+    const texture = photograph();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return texture;
+  };
+  const drop = (part, kind) => {
+    if (part[kind]) gl.deleteTexture(part[kind]);
+    part[kind] = null;
+  };
+  const touch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   const blank = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, blank);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([207, 205, 199]));
@@ -369,14 +392,48 @@ export function createRenderer(canvas, sheets) {
       part.crop = shape > room ? [room / shape, 1] : [1, shape / room];
     },
 
-    setFull(index, image) {
+    // The longest side a full-size copy may have here.
+    longest: Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), touch ? FULL_SIDE_TOUCH : FULL_SIDE),
+
+    // The larger copies, `hand` (1800px) and `full`. They come in strips from the
+    // top down, and show only once they are complete.
+    startCopy(index, kind, [w, h]) {
       const part = parts[index];
-      if (part.full) gl.deleteTexture(part.full);
-      part.full = image ? upload(image) : null;
+      drop(part, 'coming');
+      drop(part, kind);
+      // Never two full-size photographs at once.
+      if (kind === 'full') for (const other of parts) drop(other, 'full');
+      part.coming = photograph();
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h);
     },
 
-    // layers: [{ index, shadow, sharp, matte, changed }], bottom first; `matte`
-    // brings out the surface of the paper. Everything
+    addStrip(index, { y, w, h, pixels }) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, parts[index].coming);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    },
+
+    finishCopy(index, kind) {
+      const part = parts[index];
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, part.coming);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      part[kind] = part.coming;
+      part.coming = null;
+    },
+
+    // For a browser that cannot send strips.
+    setHand(index, image) {
+      drop(parts[index], 'hand');
+      parts[index].hand = upload(image);
+    },
+
+    dropCopy(index, kind) {
+      drop(parts[index], kind);
+    },
+
+    // layers: [{ index, shadow, sharp, fine, matte, changed }], bottom first; `sharp`
+    // and `fine` bring in the larger copies, `matte` the surface of the paper. Everything
     // from `dimFrom` on is drawn over a black veil. `spare` is one sheet, by index,
     // on which the shadows of those above it are weakened to `shade`.
     draw({ origin, eye, layers, dim, dimFrom, spare }) {
@@ -407,15 +464,32 @@ export function createRenderer(canvas, sheets) {
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
       };
       let marked = false;
+      const depthOf = (n) => 1 - ((n + 1) / slices) * 2;
+
+      // Depths first, so that what lies hidden in the pile is not painted for nothing.
+      gl.enable(gl.DEPTH_TEST);
+      gl.colorMask(false, false, false, false);
+      layers.forEach((layer, n) => {
+        const part = parts[layer.index];
+        frame(depthProgram, depthOf(n));
+        gl.bindVertexArray(part.mesh);
+        if (layer.changed) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, part.sheet.mesh);
+        }
+        gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
+      });
+      gl.colorMask(true, true, true, true);
+      gl.depthMask(false);
 
       layers.forEach((layer, n) => {
         const part = parts[layer.index];
         const { sheet } = part;
         if (n === dimFrom && dim > 0) veil();
-        const depth = 1 - ((n + 1) / slices) * 2;
+        const depth = depthOf(n);
 
+        gl.enable(gl.DEPTH_TEST);
         if (layer.shadow > 0.003) {
-          gl.disable(gl.DEPTH_TEST);
           frame(shadowProgram, depth);
           const { at } = shadowProgram;
           gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
@@ -444,29 +518,27 @@ export function createRenderer(canvas, sheets) {
           marked = true;
         } else if (marked) mark(0);
 
-        gl.enable(gl.DEPTH_TEST);
         frame(sheetProgram, depth);
         const { at } = sheetProgram;
         gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
         gl.uniform2f(at.uCrop, ...(part.crop ?? [1, 1]));
         gl.uniform1f(at.uLength, layer.length);
-        gl.uniform1f(at.uSharp, part.full ? layer.sharp : 0);
-        gl.uniform1i(at.uThumb, 0);
-        gl.uniform1i(at.uFull, 1);
+        const fine = part.full ? layer.fine : 0;
+        const under = fine > 0 && part.hand ? part.hand : part.thumb;
+        const over = fine > 0 ? part.full : part.hand;
+        gl.uniform1f(at.uSharp, fine || (part.hand ? layer.sharp : 0));
+        gl.uniform1i(at.uUnder, 0);
+        gl.uniform1i(at.uOver, 1);
         gl.uniform1i(at.uTooth, 2);
         gl.uniform1f(at.uMatte, layer.matte ?? 0);
         const { turn } = sheet;
         gl.uniform3f(at.uRight, turn[0], turn[3], turn[6]);
         gl.uniform3f(at.uDown, turn[1], turn[4], turn[7]);
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, part.full ?? blank);
+        gl.bindTexture(gl.TEXTURE_2D, over ?? blank);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, part.thumb ?? blank);
+        gl.bindTexture(gl.TEXTURE_2D, under ?? blank);
         gl.bindVertexArray(part.mesh);
-        if (layer.changed) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.mesh);
-        }
         gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
       });
       gl.disable(gl.STENCIL_TEST);

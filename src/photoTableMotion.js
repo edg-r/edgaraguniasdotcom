@@ -33,6 +33,7 @@ import {
   wayClear,
 } from './photoPaper.js';
 import { MAX_REST_ANGLE, pileFor, restSpot } from './photoPlacement.js';
+import { canCarry, openCourier } from './photoCopies.js';
 import { createRenderer } from './photoTableGL.js';
 
 const LIFT = 0.11; // height of one unit of lift, as a share of the print
@@ -107,7 +108,12 @@ export function createPhotoTable(panel, layout, onHeld) {
     skid: false, // came down from the air, so it stops short
     awake: true,
     big: false,
+    // The larger copies: which are here, how far each has come in, who brings them.
+    has: { hand: false, full: false },
     sharp: 0,
+    fine: 0,
+    courier: null,
+    plain: [], // the same as images, without WebGL
     home: { x: 0, y: 0, r: 0 }, // where it was put; others push it off this a little
     // Coming up through the pile, and for how long.
     emerging: false,
@@ -504,33 +510,82 @@ export function createPhotoTable(panel, layout, onHeld) {
     onHeld(held?.data.id ?? null);
   };
 
-  // The full-size file goes on top of the thumbnail once the flight is nearly
-  // over, so uploading it cannot cost the flight a frame.
-  const sharpen = (print) => {
-    const image = print.fullImage;
-    if (renderer) renderer.setFull(print.index, image);
-    else print.full.append(image);
-    print.sharp = 0;
-    image.shown = true;
-  };
+  // A print in the hand gets sharper in two steps: the 1800px copy, then the
+  // photograph at its own full size. Neither is fetched before it is picked up.
+  const fileOf = (print, kind) => `/images/gallery/${print.data.id}${kind === 'full' ? '-full' : ''}.webp`;
 
-  const showFull = (print) => {
-    if (print.fullImage) return;
+  const asImage = async (print, kind) => {
     const image = new Image();
-    print.fullImage = image;
     image.alt = '';
     image.draggable = false;
-    image.decoding = 'sync';
-    image.src = `/images/gallery/${print.data.id}.webp`;
-    const ready = () => {
-      if (print.fullImage !== image) return;
-      image.ready = true;
-      print.awake = true;
-      wake();
-    };
-    image.decode().then(ready, () => {
-      if (print.fullImage === image) print.fullImage = null;
-    });
+    image.src = fileOf(print, kind);
+    print.plain.push(image);
+    await image.decode();
+    return print.plain.includes(image) ? image : null;
+  };
+
+  const showCopies = async (print) => {
+    if (print.courier || print.plain.length || print.has.full) return;
+    if (renderer && canCarry()) {
+      print.courier = openCourier(() => {
+        print.awake = true;
+        wake();
+      });
+      if (!print.has.hand) print.courier.fetch('hand', fileOf(print, 'hand'), renderer.longest);
+      return;
+    }
+    try {
+      for (const kind of ['hand', 'full']) {
+        const image = await asImage(print, kind);
+        if (!image) return;
+        if (!renderer) print.full.append(image);
+        else {
+          renderer.setHand(print.index, image);
+          print.has.hand = true;
+          print.awake = true;
+          wake();
+          return;
+        }
+      }
+    } catch {
+      // The copy already there will do.
+    }
+  };
+
+  const stopCopies = (print) => {
+    print.courier?.stop();
+    print.courier = null;
+    renderer?.dropCopy(print.index, 'coming');
+    for (const image of print.plain) image.remove();
+    print.plain = [];
+  };
+
+  // One piece to a frame, each on its own: a strip, or the smaller sizes made
+  // from a finished picture.
+  const develop = (print, elapsed) => {
+    const { courier, has } = print;
+    const item = courier?.take();
+    if (item?.size) renderer.startCopy(print.index, courier.kind, item.size);
+    else if (item?.pixels) renderer.addStrip(print.index, item);
+    else if (item?.done) {
+      renderer.finishCopy(print.index, courier.kind);
+      has[courier.kind] = true;
+    }
+    if (has.hand) print.sharp = reduce ? 1 : Math.min(1, print.sharp + elapsed / 0.18);
+    if (has.full) print.fine = reduce ? 1 : Math.min(1, print.fine + elapsed / 0.25);
+    if (item?.failed || (has.full && courier)) stopCopies(print);
+    else if (has.hand && print.sharp === 1 && courier?.kind !== 'full') {
+      courier?.fetch('full', fileOf(print, 'full'), renderer.longest);
+    }
+  };
+
+  // Put down, it gives the full size back at once: that much memory is for one
+  // print only. The 1800px copy stays until it lies still.
+  const giveBack = (print, elapsed) => {
+    print.fine = reduce ? 0 : Math.max(0, print.fine - elapsed / 0.12);
+    if (print.fine > 0) return;
+    renderer?.dropCopy(print.index, 'full');
+    print.has.full = false;
   };
 
   const pickUp = (print) => {
@@ -547,7 +602,7 @@ export function createPhotoTable(panel, layout, onHeld) {
     paint(print);
     if (loosen(print)) startPull(print, 'held');
     else raise(print, true);
-    showFull(print);
+    showCopies(print);
     print.awake = true;
     print.card.focus({ preventScroll: true });
     announce();
@@ -557,6 +612,7 @@ export function createPhotoTable(panel, layout, onHeld) {
   const letGo = (print) => {
     held = null;
     print.mode = 'table';
+    if (renderer) stopCopies(print);
     if (print.emerging) tuckIn(print);
     print.landing = print.skid = true;
     print.awake = true;
@@ -1298,11 +1354,14 @@ export function createPhotoTable(panel, layout, onHeld) {
         Math.abs(now.r - turn.r) < 0.03 &&
         Math.abs(now.rx - turn.rx - lean.rx * leaning) < 0.03 &&
         Math.abs(now.ry - turn.ry - lean.ry * leaning) < 0.03 &&
-        !(print.fullImage?.ready && print.sharp < 1)
+        !print.courier?.busy &&
+        !(print.has.hand && print.sharp < 1) &&
+        !(print.has.full && print.fine < 1)
       );
     }
     return (
       !print.load &&
+      !print.has.full &&
       Math.abs(now.x - print.tx) < 0.08 &&
       Math.abs(now.y - print.ty) < 0.08 &&
       Math.abs(now.r - print.tr) < 0.02 &&
@@ -1321,12 +1380,10 @@ export function createPhotoTable(panel, layout, onHeld) {
     print.emerging = print.through = false;
     print.shade = print.cast = 1;
     if (print.big) setBig(print, false);
-    if (print.fullImage) {
-      if (print.fullImage.shown) renderer?.setFull(print.index, null);
-      print.fullImage.remove();
-      print.fullImage = null;
-      print.sharp = 0;
-    }
+    stopCopies(print);
+    renderer?.dropCopy(print.index, 'hand');
+    print.has.hand = false;
+    print.sharp = 0;
     stack();
   };
 
@@ -1412,6 +1469,7 @@ export function createPhotoTable(panel, layout, onHeld) {
         turn: radians(now.r),
         shadow: (1 - clamp(now.p * 1.15, 0, 1)) * print.cast,
         sharp: print.sharp,
+        fine: print.fine,
         matte: clamp((now.p - 0.1) / 0.8, 0, 1), // the paper shows as it nears the eye
         changed: print.dirty,
       };
@@ -1512,10 +1570,8 @@ export function createPhotoTable(panel, layout, onHeld) {
       else for (let i = 0; i < steps; i += 1) step(print, elapsed / steps);
 
       if (!print.emerging && print.cast < 1) print.cast = Math.min(1, print.cast + elapsed / 0.15);
-      if (print === held && print.fullImage?.ready) {
-        if (!print.fullImage.shown && print.now.p > 0.985) sharpen(print);
-        else if (print.fullImage.shown) print.sharp = reduce ? 1 : Math.min(1, print.sharp + elapsed / 0.18);
-      }
+      if (renderer && print === held) develop(print, elapsed);
+      else if (print.has.full) giveBack(print, elapsed);
     }
 
     if (renderer) shapeAll(elapsed);
@@ -1624,7 +1680,10 @@ export function createPhotoTable(panel, layout, onHeld) {
         print.mode = print.pull.after;
         raise(print);
       }
-      if (print.fullImage?.shown) print.full.append(print.fullImage);
+      stopCopies(print);
+      print.has = { hand: false, full: false };
+      print.sharp = print.fine = 0;
+      if (print === held) showCopies(print);
     }
     showAll();
     prints.forEach(paint);
@@ -1639,10 +1698,8 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (!renderer) return;
     for (const print of prints) {
       if (print.img.naturalWidth) renderer.setThumb(print.index, print.img);
-      if (print.fullImage?.shown) {
-        print.fullImage.remove();
-        renderer.setFull(print.index, print.fullImage);
-      }
+      stopCopies(print);
+      if (print === held) showCopies(print);
       print.awake = true;
     }
     wake();
@@ -1723,6 +1780,7 @@ export function createPhotoTable(panel, layout, onHeld) {
       seen?.disconnect();
       window.clearTimeout(gesture?.holdTimer);
       cancelAnimationFrame(raf);
+      prints.forEach(stopCopies);
       renderer?.dispose();
     },
   };
