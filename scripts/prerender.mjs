@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { h } from 'preact';
 import { renderToString } from 'preact-render-to-string';
-import { build, transformWithEsbuild } from 'vite';
+import { build as bundle } from 'esbuild'; // comes with vite
+import { build } from 'vite';
 
 // Compile the same JSX for Node, outside the directory published to Pages.
 await build({
@@ -17,8 +18,10 @@ const markup = renderToString(h(App));
 // The application waits for the hero photograph, so boot.js takes its script tag's place.
 const tag = html.match(/\s*<script type="module"[^>]* src="([^"]+)"><\/script>/);
 if (!tag) throw new Error('Missing application script in built HTML');
-const source = (await readFile(new URL('./boot.js', import.meta.url), 'utf8')).replace("'ENTRY'", JSON.stringify(tag[1]));
-const { code } = await transformWithEsbuild(source, 'boot.js', { minify: true, target: 'es2020' });
+const { outputFiles: [{ text: code }] } = await bundle({
+  entryPoints: ['scripts/boot.js'], bundle: true, write: false, format: 'esm', minify: true, target: 'es2020',
+  define: { ENTRY: JSON.stringify(tag[1]) }, external: [tag[1]],
+});
 await writeFile(file, html
   .replace(tag[0], '')
-  .replace(root, () => `<div id="root">${markup}</div>\n    <script>${code.trim()}</script>`));
+  .replace(root, () => `<div id="root">${markup}</div>\n    <script>{${code.trim()}}</script>`));

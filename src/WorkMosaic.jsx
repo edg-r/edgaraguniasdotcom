@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { cardWidth, measureCards, narrowLayout, PIC_H, PIC_W } from './mosaicSize.js';
 import './work-mosaic.css';
 
 // Work as a mosaic of tiles. The one under the pointer grows into
@@ -8,8 +9,6 @@ import './work-mosaic.css';
 // a matter of moving four numbers per tile. One critically damped spring drives
 // them all, which lets the pointer change its mind halfway without a jolt.
 
-const PIC_W = 600;
-const PIC_H = 375;
 const SPEED = 9.5;
 const OPEN_DELAY = 90;
 const CLOSE_DELAY = 220;
@@ -37,8 +36,6 @@ function pack(count, box, gap) {
 // The tiles always fill the whole stage. The open card takes the half the
 // pointer is in, full height and a little over half the width, so it always
 // covers the pointer that opened it. The rest fill the other side.
-const cardWidth = (width) => width * (width >= 1000 ? 0.515 : 0.56);
-
 function wideLayout(count, open, side, stage, gap) {
   if (open < 0) {
     if (count !== 3) return pack(count, { x: 0, y: 0, ...stage }, gap);
@@ -52,34 +49,6 @@ function wideLayout(count, open, side, stage, gap) {
   const boxes = pack(count - 1, { x: side ? 0 : w + gap, y: 0, w: stage.w - w - gap, h: stage.h }, gap);
   boxes.splice(open, 0, { x: side ? stage.w - w : 0, y: 0, w, h: stage.h });
   return boxes;
-}
-
-// Phones: two columns, with the open card across both. When an odd number of
-// squares would leave a hole, the first of them spans the row instead.
-function narrowLayout(count, open, width, gap, openH) {
-  const side = (width - gap) / 2;
-  const boxes = [];
-  let y = 0;
-  const run = (from, to) => {
-    let i = from;
-    if ((to - from) % 2) {
-      boxes[i++] = { x: 0, y, w: width, h: width * 0.8 };
-      y += width * 0.8 + gap;
-    }
-    for (; i < to; i += 2) {
-      boxes[i] = { x: 0, y, w: side, h: side };
-      boxes[i + 1] = { x: side + gap, y, w: side, h: side };
-      y += side + gap;
-    }
-  };
-  if (open < 0) run(0, count);
-  else {
-    run(0, open);
-    boxes[open] = { x: 0, y, w: width, h: openH };
-    y += openH + gap;
-    run(open + 1, count);
-  }
-  return { boxes, height: y - gap };
 }
 
 export function WorkMosaic({ projects, Preview, usePointer, onIntent }) {
@@ -158,20 +127,12 @@ export function WorkMosaic({ projects, Preview, usePointer, onIntent }) {
     };
 
     const layout = (jump) => {
-      width = stage.clientWidth;
-      const narrow = width < 700;
-      const gap = narrow ? 10 : 16;
-      const openW = narrow ? width : cardWidth(width);
-      let tallest = 0;
-      for (const t of tiles) {
-        t.body.style.width = `${openW}px`;
-        t.picH = (openW * PIC_H) / PIC_W;
-        t.full = t.picH + t.body.offsetHeight;
-        tallest = Math.max(tallest, t.full);
-      }
+      const { narrow, gap, picH, fulls, ...cards } = measureCards(stage);
+      width = cards.width;
+      for (const t of tiles) t.picH = picH;
       let boxes;
-      let height = tallest;
-      if (narrow) ({ boxes, height } = narrowLayout(tiles.length, open, width, gap, open < 0 ? 0 : tiles[open].full));
+      let height = Math.max(...fulls);
+      if (narrow) ({ boxes, height } = narrowLayout(tiles.length, open, width, gap, open < 0 ? 0 : fulls[open]));
       else boxes = wideLayout(tiles.length, open, side, { w: width, h: height }, gap);
       stage.style.height = `${height}px`;
       tiles.forEach((t, i) => {
