@@ -4,6 +4,8 @@
 // decides what covers what, sheets can press together without flickering or
 // cutting through each other; depth only sorts a sheet against itself.
 
+import { paperRelief } from './paperRelief.js';
+
 // The matte paper of a print in the hand. Turn these two up or down together or
 // alone; 0 takes that part away.
 const TOOTH = 1; // relief of the paper surface
@@ -24,14 +26,37 @@ const STILL_STEP = 4;
 const FULL_SIDE = 8192;
 const FULL_SIDE_TOUCH = 4096;
 
-// Slopes of the paper's surface: see paperTooth.js. Made in a worker, because it takes
-// about 15 ms, which the page cannot spare in the middle of a scroll.
+// Slopes of the paper's surface: see paperRelief.js. Made in a worker, because it takes
+// about 15 ms, which the page cannot spare in the middle of a scroll. If the worker
+// cannot be had, the page makes them itself, a step at a time while it is idle.
 const makeTooth = (n) => new Promise((resolve) => {
-  const maker = new Worker(new URL('./paperTooth.js', import.meta.url), { type: 'module' });
+  let maker;
+  let timer = 0;
+  const here = () => {
+    maker?.terminate();
+    window.clearTimeout(timer);
+    const making = paperRelief(n);
+    const later = window.requestIdleCallback ?? ((run) => window.setTimeout(run, 30));
+    const step = () => {
+      const { done, value } = making.next();
+      if (done) resolve(value);
+      else later(step);
+    };
+    later(step);
+  };
+  try {
+    maker = new Worker(new URL('./paperTooth.js', import.meta.url), { type: 'module' });
+  } catch {
+    here();
+    return;
+  }
   maker.onmessage = ({ data }) => {
     maker.terminate();
+    window.clearTimeout(timer);
     resolve(data);
   };
+  maker.onerror = here;
+  timer = window.setTimeout(here, 8000);
   maker.postMessage(n);
 });
 
