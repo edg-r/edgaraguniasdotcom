@@ -28,5 +28,5 @@ function run([from, to, longest]) {
   const file = $.CGImageDestinationCreateWithURL($.NSURL.fileURLWithPath(to), $('public.png'), 1, $());
   $.CGImageDestinationAddImage(file, $.CGBitmapContextCreateImage(page), $());
   if (!$.CGImageDestinationFinalize(file)) throw new Error('unwritable');
-  return JSON.stringify({ w, h });
+  return JSON.stringify({ w, h, tagged: Number(about.Orientation || 1) > 1 });
 }

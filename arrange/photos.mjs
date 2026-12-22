@@ -3,7 +3,8 @@
 //   public/images/gallery/     pictures on the table, which the site publishes
 //   photo-shelf/               pictures off the table, notes on them, and
 //                              earlier arrangements; ignored by Git
-// It reads originals from source-images/gallery/ and ~/Pictures/Wallpapers/Gallery.
+// It reads originals from Edgar's Selection folder in iCloud, then from
+// ~/Pictures/Wallpapers/Gallery and source-images/gallery/, and never changes them.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -20,13 +21,14 @@ const UPRIGHT = fileURLToPath(new URL('./upright.js', import.meta.url));
 // Never offered: see "Gallery source photographs" in AGENTS.md. IMG_3327 is the
 // hero, and Edgar took the other three off the site.
 const EXCLUDED = ['img-0663', 'img-4465', 'img-3294', 'img-3327'];
-// Stored sideways without an orientation tag. Degrees clockwise.
+// Stored sideways. Degrees clockwise, for a copy without an orientation tag.
 const TURNS = { 'img-5182': 270 };
 const PHOTO = /\.(jpe?g|png|heic|heif|webp)$/i;
 const KEEP_EARLIER = 50;
 // Long side of the picture used on the table. Some 60 of these have to fit in a
 // phone's graphics memory; the 1800 pixel file is only loaded for a print in the hand.
 const THUMB = 640;
+const HAND = 1800;
 
 export const problem = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -44,7 +46,9 @@ const photoKind = (bytes) => {
 const idFor = (name, hash) => {
   const stem = basename(name, extname(name)).toLowerCase().replace(/[ _]+/g, '-');
   if (/^(img|dsc[fn]?|pxl|dji)-?\d{3,12}$/.test(stem)) return stem;
-  return `img-${/^(\d{6,14}|[0-9a-f]{8})$/.test(stem) ? stem : hash.slice(0, 8)}`;
+  // The iPhone's own long names: the first part is enough.
+  const long = stem.match(/^([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-/)?.[1];
+  return `img-${long ?? (/^(\d{6,14}|[0-9a-f]{8})$/.test(stem) ? stem : hash.slice(0, 8))}`;
 };
 
 export function openPhotos(root) {
@@ -53,13 +57,21 @@ export function openPhotos(root) {
   const shelf = join(root, 'photo-shelf');
   const earlier = join(shelf, 'earlier');
   const notesFile = join(shelf, 'notes.json');
-  const galleries = [join(root, 'source-images/gallery'), join(homedir(), 'Pictures/Wallpapers/Gallery')];
+  // Best copies first: those in source-images/gallery were shrunk on the way here.
+  const galleries = [
+    join(homedir(), 'Library/Mobile Documents/com~apple~CloudDocs/Documents/000 Files/01 Projects/Selection'),
+    join(homedir(), 'Pictures/Wallpapers/Gallery'),
+    join(root, 'source-images/gallery'),
+  ];
   const temp = mkdtempSync(join(tmpdir(), 'arrange-'));
   const sources = new Map(); // id -> upright PNG, for turning a photo just added
   const hashes = new Map();
   let nextTemp = 0;
 
   const files = (folder, id) => [join(folder, `${id}.webp`), join(folder, `${id}-thumb.webp`)];
+  // The picture at its own full size. The table works without it, so an older
+  // picture that has none can still be used.
+  const fullFile = (folder, id) => join(folder, `${id}-full.webp`);
   const has = (folder, id) => files(folder, id).every(existsSync);
   const digest = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -142,24 +154,37 @@ export function openPhotos(root) {
     return degrees % 180 ? { path, w: h, h: w } : { path, w, h };
   };
 
+  const straight = async (path, id, longest) => {
+    const image = await upright(path, longest);
+    return turned(image, image.tagged ? 0 : TURNS[id]);
+  };
+
+  // Makes the files of a picture on the table again from its original.
+  const remake = async (id) => {
+    const file = (await galleryFiles()).find((item) => item.id === id);
+    if (!file) throw problem(`No original for ${id}.`, 404);
+    const image = await straight(file.path, id);
+    await encode(id, image, table);
+    return { id, name: file.name, w: image.w, h: image.h };
+  };
+
   // The same settings as every picture already on the site. cwebp copies no
   // metadata unless told to, so places, names and dates stay behind.
-  const encode = async (id, { path, w, h }) => {
+  const encode = async (id, { path, w, h }, folder = shelf) => {
     const portrait = h > w;
     const make = async (long, quality, ending) => {
-      const size = Math.min(long, Math.max(w, h));
-      const resize = portrait ? ['0', String(size)] : [String(size), '0'];
+      const resize = long >= Math.max(w, h) ? [] : ['-resize', ...(portrait ? ['0', String(long)] : [String(long), '0'])];
       const out = `${path}${ending}`;
-      await run('cwebp', ['-quiet', '-metadata', 'none', '-q', String(quality), '-resize', ...resize, path, '-o', out], { timeout: 60000 })
+      await run('cwebp', ['-quiet', '-metadata', 'none', '-sharp_yuv', '-m', '6', '-mt', '-q', String(quality), ...resize, path, '-o', out], { timeout: 180000 })
         .catch((error) => {
           throw problem(error.code === 'ENOENT'
             ? 'The picture converter (cwebp) is missing. Ask Claudia to install it.'
             : 'That photo could not be converted.', 500);
         });
-      await copyWhole(out, join(shelf, `${id}${ending}`));
+      await copyWhole(out, join(folder, `${id}${ending}`));
       await rm(out);
     };
-    await Promise.all([make(1800, 80, '.webp'), make(THUMB, 76, '-thumb.webp')]);
+    await Promise.all([make(HAND, 80, '.webp'), make(THUMB, 76, '-thumb.webp'), make(Infinity, 93, '-full.webp')]);
     sources.set(id, { path, w, h });
     return { portrait, small: Math.max(w, h) < 1200, trimmed: Math.abs(Math.max(w, h) / Math.min(w, h) - 1.5) > 0.12 };
   };
@@ -191,7 +216,7 @@ export function openPhotos(root) {
       if (!same && (taken || inGallery)) id = `${id}-${hash.slice(0, 6)}`;
     }
     const known = layout.prints.find((print) => print.id === id) ?? notes[id];
-    if (known?.alt !== undefined && (has(table, id) || has(shelf, id))) {
+    if (known?.alt !== undefined && [table, shelf].some((folder) => has(folder, id) && existsSync(fullFile(folder, id)))) {
       return { id, alt: known.alt, portrait: Boolean(known.portrait), wide: known.wide, tall: known.tall };
     }
 
@@ -200,7 +225,7 @@ export function openPhotos(root) {
       path = join(temp, `${nextTemp}.${photoKind(bytes)}`);
       await writeFile(path, bytes);
     }
-    const made = await encode(id, await turned(await upright(path), TURNS[id]));
+    const made = await encode(id, await straight(path, id));
     notes[id] = { ...notes[id], alt: notes[id]?.alt ?? '', portrait: made.portrait, hash };
     await writeNotes(notes);
     return { id, alt: notes[id].alt, canTurn: true, ...made };
@@ -246,6 +271,7 @@ export function openPhotos(root) {
       if (has(table, id)) continue;
       const to = files(table, id);
       for (const [i, from] of files(shelf, id).entries()) await copyWhole(from, to[i]);
+      if (existsSync(fullFile(shelf, id))) await copyWhole(fullFile(shelf, id), fullFile(table, id));
     }
     const text = writeLayout(layout);
     if (text !== before.text) {
@@ -261,12 +287,12 @@ export function openPhotos(root) {
 
     const kept = new Set(layout.prints.map((print) => print.id));
     for (const name of await readdir(table)) {
-      const id = name.match(/^(.+?)(?:-thumb)?\.webp$/)?.[1];
+      const id = name.match(/^(.+?)(?:-thumb|-full)?\.webp$/)?.[1];
       if (!id || !validId(id) || kept.has(id)) continue;
       await copyWhole(join(table, name), join(shelf, name));
       await rm(join(table, name));
     }
-    for (const id of kept) for (const path of files(shelf, id)) await rm(path, { force: true });
+    for (const id of kept) for (const path of [...files(shelf, id), fullFile(shelf, id)]) await rm(path, { force: true });
     const old = (await readdir(earlier)).filter((name) => name.endsWith('.json')).sort();
     for (const name of old.slice(0, -KEEP_EARLIER)) await rm(join(earlier, name));
     return state();
@@ -302,7 +328,7 @@ export function openPhotos(root) {
     const file = (await galleryFiles()).find((item) => item.id === id);
     if (!file) throw problem('Not found.', 404);
     if (!peeks.has(id)) {
-      const making = upright(file.path, 480).then((image) => turned(image, TURNS[id])).then((image) => image.path);
+      const making = straight(file.path, id, 480).then((image) => image.path);
       peeks.set(id, making);
       making.catch(() => peeks.delete(id));
     }
@@ -311,7 +337,7 @@ export function openPhotos(root) {
 
   // A picture on the table, or on the shelf waiting to be saved onto it.
   const picture = (name) => {
-    const id = name.match(/^([a-z0-9-]+?)(?:-thumb)?\.webp$/)?.[1];
+    const id = name.match(/^([a-z0-9-]+?)(?:-thumb|-full)?\.webp$/)?.[1];
     if (!id || !validId(id)) return null;
     return [table, shelf].map((folder) => join(folder, name)).find(existsSync) ?? null;
   };
@@ -332,6 +358,7 @@ export function openPhotos(root) {
     state: inTurn(state),
     add: inTurn(add),
     turn: inTurn(turn),
+    remake: inTurn(remake),
     save: inTurn(save),
     previous: inTurn(previous),
     peek,
