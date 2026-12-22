@@ -107,6 +107,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     ready: false, // its picture is on the graphics card
     missing: false, // its picture could not be had: it stays off the table
     late: false, // others have stopped waiting for its picture
+    plane: false, // it and its shadow lie flat
     fall: null,
     landing: false,
     skid: false, // came down from the air, so it stops short
@@ -1497,6 +1498,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
         fine: print.fine,
         matte: clamp((now.p - 0.1) / 0.8, 0, 1), // the paper shows as it nears the eye
         changed: print.dirty,
+        flat: print.plane,
         cut: print.rise && { x: print.rise.x, y: print.rise.y, reach: print.rise.reach, from, to, soft: SEAM },
       };
       print.dirty = false;
@@ -1552,6 +1554,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
       const under = lowers.length ? readyGround(lowers, size.print, unit()) : null;
       buildShadow(sheet, now.x, now.y, length, lift, under &&
         ((x, y) => groundUnder(under, size.print, size.print * 0.05, x, y)));
+      print.plane = sheet.level && !under && !lift;
       print.wasOver = lowers.length > 0;
       print.dirty = true;
       print.flat = sheet.tip < 0.002 && Math.abs(sheet.bow) < 0.002 && now.l < 0.01 && now.p < 0.001 &&
@@ -1614,6 +1617,7 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
           buildMesh(print.sheet, print.now.x, print.now.y, visualLength(print), 0);
           buildShadow(print.sheet, print.now.x, print.now.y, visualLength(print), 0, null);
           print.dirty = true;
+          print.plane = print.sheet.level;
           print.flat = print.mode === 'table';
         }
       }
@@ -1632,7 +1636,10 @@ export function createPhotoTable(panel, layout, onHeld, thumbs) {
     render();
 
     if (anyAwake && onScreen) raf = requestAnimationFrame(tick);
-    else last = 0;
+    else {
+      last = 0;
+      if (!held) renderer?.rest();
+    }
   };
 
   function wake() {

@@ -14,6 +14,10 @@ const TOOTH_TILES = 7; // repeats of the relief along a print: more is finer
 // the hand is drawn with the screen's own pixels.
 const MAX_PIXELS = 16e6;
 
+// The picture of the prints lying still is taken again when this many more have
+// come to lie still, so that it is not taken for every print that lands.
+const STILL_STEP = 4;
+
 // The longest side of a full-size photograph on the graphics card. Every file fits
 // whole within the first. Phones and tablets have far less memory, and the second
 // is still more than their screens can show.
@@ -204,7 +208,23 @@ float cover(vec2 shift, float blur) {
   vec2 h = uHalf * uLength;
   return span(p.x, h.x, blur) * span(p.y, h.y, blur);
 }
+#ifdef FLAT
+// A print lying flat has the same three blurs all over, and each edge is far from
+// the one across from it, so half the sums give the same shadow.
+vec3 spans(vec3 x, float h) {
+  return 0.5 + 0.5 * tanh(clamp(1.7 * (h - abs(x)) / vec3(1.8, 8.0, 21.0), -9.0, 9.0));
+}
+#endif
 void main() {
+#ifdef FLAT
+  const vec3 RIGHT = vec3(0.3, 1.0, 2.0);
+  const vec3 DOWN = vec3(1.0, 3.0, 7.0);
+  vec2 p = vPaper.xy * uLength;
+  vec2 h = uHalf * uLength;
+  vec3 dark = 1.0 - vec3(0.5, 0.42, 0.26) *
+    spans(p.x - RIGHT * uTurn.x - DOWN * uTurn.y, h.x) * spans(p.y - DOWN * uTurn.x + RIGHT * uTurn.y, h.y);
+  float a = 1.0 - dark.x * dark.y * dark.z;
+#else
   float gap = max(0.0, vPaper.z);
   float near = 0.5 * cover(vec2(0.3, 1.0), 1.8 + min(gap, 140.0) * 0.42) / (1.0 + gap * 0.05);
   float mid = 0.42 * cover(vec2(1.0, 3.0), 8.0 + min(gap, 140.0) * 0.5) / (1.0 + gap * 0.006);
@@ -214,6 +234,7 @@ void main() {
   float along = clamp(dot(vPaper.xy, uWay), -uSoft.x, uSoft.x);
   vec2 past = smoothstep(uCut - 1.6 * uSoft.y, uCut + 0.4 * uSoft.y, vec2(along)); // dark against the line
   a *= past.x * (1.0 - past.y);
+#endif
   float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   color = vec4(0.0, 0.0, 0.0, clamp(a * uStrength + grain / 255.0, 0.0, 1.0));
 }`;
@@ -223,6 +244,13 @@ void main() {
   vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0;
   gl_Position = vec4(at, 0.0, 1.0);
 }`;
+
+// The picture of the prints that lie still, put back pixel for pixel.
+const STILL_FRAG = `#version 300 es
+precision highp float;
+uniform highp sampler2D uStill;
+out vec4 color;
+void main() { color = texelFetch(uStill, ivec2(gl_FragCoord.xy), 0); }`;
 
 const FILL_FRAG = `#version 300 es
 precision mediump float;
@@ -252,7 +280,9 @@ function startPrograms(gl) {
     cutSheet: start(SHEET_VERT, having('CUT', SHEET_FRAG)),
     cutDepth: start(SHEET_VERT, having('CUT', DEPTH_FRAG)),
     shadow: start(SHADOW_VERT, SHADOW_FRAG),
+    flatShadow: start(SHADOW_VERT, having('FLAT', SHADOW_FRAG)),
     fill: start(FILL_VERT, FILL_FRAG),
+    still: start(FILL_VERT, STILL_FRAG),
   };
 }
 
@@ -311,6 +341,9 @@ export function createRenderer(canvas, sheets, onChange, programs) {
         list.push(a, a + w + 1, a + 1, a + 1, a + w + 1, a + w + 2);
       }
     }
+    // The whole sheet as two triangles, for when it is flat.
+    const low = h * (w + 1);
+    list.push(0, low, w, w, low, low + w);
     return new Uint16Array(list);
   };
   const corners = ([w, h]) => {
@@ -326,7 +359,7 @@ export function createRenderer(canvas, sheets, onChange, programs) {
     gl.vertexAttribPointer(index, size, gl.FLOAT, false, stride, offset);
   };
   const parts = sheets.map((sheet) => {
-    const part = { sheet, thumb: null, hand: null, full: null, coming: null };
+    const part = { sheet, thumb: null, hand: null, full: null, coming: null, version: 0, looks: -1 };
     part.mesh = gl.createVertexArray();
     gl.bindVertexArray(part.mesh);
     part.meshData = buffer(gl.ARRAY_BUFFER, sheet.mesh, gl.DYNAMIC_DRAW);
@@ -336,7 +369,7 @@ export function createRenderer(canvas, sheets, onChange, programs) {
     attribute(2, 2, 8, 0);
     const meshIndex = triangles(sheet.cells);
     buffer(gl.ELEMENT_ARRAY_BUFFER, meshIndex, gl.STATIC_DRAW);
-    part.meshCount = meshIndex.length;
+    part.meshCount = meshIndex.length - 6;
 
     part.shadow = gl.createVertexArray();
     gl.bindVertexArray(part.shadow);
@@ -345,10 +378,13 @@ export function createRenderer(canvas, sheets, onChange, programs) {
     attribute(1, 3, 24, 12);
     const shadowIndex = triangles(sheet.shadowCells);
     buffer(gl.ELEMENT_ARRAY_BUFFER, shadowIndex, gl.STATIC_DRAW);
-    part.shadowCount = shadowIndex.length;
+    part.shadowCount = shadowIndex.length - 6;
     return part;
   });
   const empty = gl.createVertexArray();
+  // Flat paper on a flat table needs only its corners.
+  const spread = (count, flat) =>
+    gl.drawElements(gl.TRIANGLES, flat ? 6 : count, gl.UNSIGNED_SHORT, flat ? count * 2 : 0);
 
   const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
   const photograph = () => {
@@ -404,6 +440,45 @@ export function createRenderer(canvas, sheets, onChange, programs) {
   let width = 0;
   let height = 0;
 
+  // Most of the pile lies still while one print moves. Those from the bottom up
+  // that have not changed are kept as one picture of the canvas, and only the
+  // rest are drawn again. It is thrown away as soon as anything in it changes.
+  const still = { texture: null, target: null, parts: [], key: '' };
+  const forget = () => { still.parts = []; };
+  const freeStill = () => {
+    if (still.texture) gl.deleteTexture(still.texture);
+    if (still.target) gl.deleteFramebuffer(still.target);
+    still.texture = still.target = null;
+    forget();
+  };
+  const keepStill = () => { // what is on the canvas now
+    if (!still.texture) {
+      still.texture = gl.createTexture();
+      still.target = gl.createFramebuffer();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, still.texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, canvas.width, canvas.height);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, still.target);
+      gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, still.texture, 0);
+    }
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, still.target);
+    gl.blitFramebuffer(0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  };
+
+  const showStill = () => {
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(built.still.made);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, still.texture);
+    gl.bindVertexArray(empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.BLEND);
+  };
+
   return {
     // Returns true when the canvas changed, and so was cleared.
     resize(w, h) {
@@ -413,6 +488,7 @@ export function createRenderer(canvas, sheets, onChange, programs) {
       width = w;
       height = h;
       if (canvas.width === pw && canvas.height === ph) return false;
+      freeStill();
       canvas.width = pw;
       canvas.height = ph;
       canvas.style.width = `${w}px`;
@@ -424,6 +500,7 @@ export function createRenderer(canvas, sheets, onChange, programs) {
       const part = parts[index];
       if (part.thumb) return;
       part.thumb = upload(image);
+      part.version += 1;
       // Fill the picture area the way `object-fit: cover` would.
       const { halfW, halfH } = part.sheet;
       const room = (halfW - 0.027) / (halfH - 0.027);
@@ -471,8 +548,9 @@ export function createRenderer(canvas, sheets, onChange, programs) {
       drop(parts[index], kind);
     },
 
-    // layers: [{ index, shadow, sharp, fine, matte, changed }], bottom first; `sharp`
-    // and `fine` bring in the larger copies, `matte` the surface of the paper. Everything
+    // layers: [{ index, shadow, sharp, fine, matte, changed, flat }], bottom first;
+    // `sharp` and `fine` bring in the larger copies, `matte` the surface of the paper,
+    // and `flat` says that the sheet and its shadow both lie flat. Everything
     // from `dimFrom` on is drawn over a black veil. `cut` is the
     // piece of the sheet to draw: { x, y } points to its raised side, and `from` and
     // `to` are lines across it.
@@ -481,6 +559,26 @@ export function createRenderer(canvas, sheets, onChange, programs) {
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
       const slices = layers.length + 1;
+
+      // How many from the bottom up look just as they did in the last frame. Only
+      // paper flat on the table counts: it looks the same wherever the eye is.
+      const key = `${origin[0]},${origin[1]},${width},${height}`;
+      if (still.key !== key) {
+        still.key = key;
+        forget();
+      }
+      let calm = 0;
+      layers.forEach((layer, n) => {
+        const part = parts[layer.index];
+        const lies = layer.flat && !layer.cut && !layer.changed && !layer.sharp && !layer.fine && !layer.matte;
+        const looks = lies ? part.version : -1;
+        if (lies && looks === part.looks && calm === n && n < dimFrom) calm += 1;
+        part.looks = looks;
+      });
+      if (still.parts.length > calm || still.parts.some((index, n) => layers[n].index !== index)) forget();
+      const had = still.parts.length;
+      // Worth taking again only for a good few more prints than it has.
+      const keep = calm - had >= STILL_STEP ? calm : had;
 
       const frame = ({ made, at }, depth) => {
         gl.useProgram(made);
@@ -505,57 +603,60 @@ export function createRenderer(canvas, sheets, onChange, programs) {
       const depthOf = (n) => 1 - ((n + 1) / slices) * 2;
 
       // Depths first, so that what lies hidden in the pile is not painted for nothing.
-      gl.enable(gl.DEPTH_TEST);
-      gl.colorMask(false, false, false, false);
-      layers.forEach((layer, n) => {
-        const part = parts[layer.index];
-        const used = layer.cut ? built.cutDepth : built.depth;
-        frame(used, depthOf(n));
-        if (layer.cut) {
-          gl.uniform2f(used.at.uHalf, part.sheet.halfW, part.sheet.halfH);
-          cutTo(used, layer.cut);
-        }
-        gl.bindVertexArray(part.mesh);
-        if (layer.changed) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, part.sheet.mesh);
-        }
-        gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
-      });
-      gl.colorMask(true, true, true, true);
-      gl.depthMask(false);
-
-      layers.forEach((layer, n) => {
-        const part = parts[layer.index];
-        const { sheet } = part;
-        if (n === dimFrom && dim > 0) veil();
-        const depth = depthOf(n);
-
+      const sink = (from, to) => {
         gl.enable(gl.DEPTH_TEST);
-        if (layer.shadow > 0.003) {
-          frame(built.shadow, depth);
-          const { at } = built.shadow;
-          gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
-          gl.uniform1f(at.uLength, layer.length);
-          gl.uniform1f(at.uStrength, layer.shadow);
-          gl.uniform2f(at.uTurn, Math.cos(layer.turn), Math.sin(layer.turn));
-          gl.bindVertexArray(part.shadow);
-          if (layer.changed) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
-          }
-          cutTo(built.shadow, layer.cut);
-          gl.uniform2f(at.uSoft, layer.cut?.reach ?? 9, layer.cut?.soft ?? 1);
-          // The upper pieces of a print throw no shadow on the lower ones.
+        gl.depthMask(true);
+        gl.colorMask(false, false, false, false);
+        for (let n = from; n < to; n += 1) {
+          const layer = layers[n];
+          const part = parts[layer.index];
+          const used = layer.cut ? built.cutDepth : built.depth;
+          frame(used, depthOf(n));
           if (layer.cut) {
-            gl.enable(gl.STENCIL_TEST);
-            gl.stencilFunc(gl.NOTEQUAL, layer.index + 1, 255);
-            gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+            gl.uniform2f(used.at.uHalf, part.sheet.halfW, part.sheet.halfH);
+            cutTo(used, layer.cut);
           }
-          gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
-          gl.disable(gl.STENCIL_TEST);
+          gl.bindVertexArray(part.mesh);
+          if (layer.changed) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, part.sheet.mesh);
+          }
+          spread(part.meshCount, layer.flat);
         }
+        gl.colorMask(true, true, true, true);
+        gl.depthMask(false);
+      };
 
+      const paintShadow = (layer, part, depth) => {
+        const { sheet } = part;
+        const used = layer.flat && !layer.cut ? built.flatShadow : built.shadow;
+        frame(used, depth);
+        const { at } = used;
+        gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
+        gl.uniform1f(at.uLength, layer.length);
+        gl.uniform1f(at.uStrength, layer.shadow);
+        gl.uniform2f(at.uTurn, Math.cos(layer.turn), Math.sin(layer.turn));
+        gl.bindVertexArray(part.shadow);
+        if (layer.changed) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
+        }
+        if (used === built.shadow) {
+          cutTo(used, layer.cut);
+          gl.uniform2f(at.uSoft, layer.cut?.reach ?? 9, layer.cut?.soft ?? 1);
+        }
+        // The upper pieces of a print throw no shadow on the lower ones.
+        if (layer.cut) {
+          gl.enable(gl.STENCIL_TEST);
+          gl.stencilFunc(gl.NOTEQUAL, layer.index + 1, 255);
+          gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+        }
+        spread(part.shadowCount, layer.flat);
+        gl.disable(gl.STENCIL_TEST);
+      };
+
+      const paintSheet = (layer, part, depth) => {
+        const { sheet } = part;
         const used = layer.cut ? built.cutSheet : built.sheet;
         frame(used, depth);
         if (layer.cut) {
@@ -584,11 +685,35 @@ export function createRenderer(canvas, sheets, onChange, programs) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, under ?? blank);
         gl.bindVertexArray(part.mesh);
-        gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
+        spread(part.meshCount, layer.flat);
         gl.disable(gl.STENCIL_TEST);
-      });
+      };
+
+      const paint = (from, to) => {
+        for (let n = from; n < to; n += 1) {
+          const layer = layers[n];
+          const part = parts[layer.index];
+          if (n === dimFrom && dim > 0) veil();
+          gl.enable(gl.DEPTH_TEST);
+          if (layer.shadow > 0.003) paintShadow(layer, part, depthOf(n));
+          paintSheet(layer, part, depthOf(n));
+        }
+      };
+
+      if (had) showStill();
+      if (keep > had) {
+        sink(had, keep);
+        paint(had, keep);
+        keepStill();
+        still.parts = layers.slice(0, keep).map((layer) => layer.index);
+      }
+      sink(keep, layers.length);
+      paint(keep, layers.length);
       if (dim > 0 && dimFrom >= layers.length) veil();
     },
+
+    // The table has come to rest: give the memory back.
+    rest: freeStill,
 
     isLost: () => gl.isContextLost(),
 
