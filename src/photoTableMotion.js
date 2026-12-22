@@ -1740,7 +1740,8 @@ export function createPhotoTable(panel, layout, onHeld, thumbs, ways) {
     panel.classList.add('is-gl');
     renderer.resize(size.canvasW, size.canvasH);
     for (const print of prints) print.dirty = true;
-    if (onScreen) takeCanvas();
+    // Giving the canvas its size takes a moment, so if nobody has it, not only on arrival.
+    if (onScreen || renderer.isFree()) takeCanvas();
   };
 
   // The thumbnail, decoded away from the page's own thread where the browser can.

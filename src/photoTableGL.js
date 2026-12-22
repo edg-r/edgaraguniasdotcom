@@ -579,6 +579,8 @@ function openDesk(canvas, programs) {
 
       has: () => owner === renderer,
 
+      isFree: () => !owner,
+
       resize(w, h) {
         width = w;
         height = h;
