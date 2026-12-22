@@ -767,6 +767,52 @@ function useStoryAssets() {
   return { started, careerNear };
 }
 
+const STILL = 700; // ms without a scroll or a pointer move, after which every tilt has settled
+
+// The resume is a vector picture of thousands of letters, and the browser stops for a
+// moment to unpack it. It is fetched when Career is near but unpacked only while the
+// visitor holds still, so that no movement stutters; or, if there was no such moment,
+// once the card is on the screen.
+function useResumePicture(careerNear, cardRef) {
+  const [src, setSrc] = useState(undefined);
+  useEffect(() => {
+    if (!careerNear) return undefined;
+    const address = '/images/edgar-resume-2027.svg';
+    const done = new AbortController();
+    const { signal } = done;
+    let timer = 0;
+    let url;
+    const show = () => {
+      setSrc(url ?? address);
+      stop();
+    };
+    const wait = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(show, STILL);
+    };
+    let stopWatching = () => {};
+    const stop = () => {
+      window.clearTimeout(timer);
+      stopWatching();
+      done.abort();
+    };
+    fetch(address, { priority: 'low', signal })
+      .then((answer) => (answer.ok ? answer.blob() : Promise.reject(answer)))
+      .then((file) => { url = URL.createObjectURL(file); })
+      .catch(() => {}) // the picture element tries for itself
+      .then(() => {
+        if (signal.aborted) return;
+        for (const type of ['scroll', 'pointermove', 'wheel', 'touchmove']) {
+          window.addEventListener(type, wait, { passive: true, signal });
+        }
+        wait();
+        stopWatching = observeOnScreen(cardRef.current, (visible) => { if (visible) show(); });
+      });
+    return stop;
+  }, [careerNear]);
+  return src;
+}
+
 export function App() {
   const { started, careerNear } = useStoryAssets();
   const storyRef = useRef(null);
@@ -775,6 +821,7 @@ export function App() {
   const photoReveal = useAboutPhotoReveal(isAboutSettled);
   const photoDeckRef = usePhotoDeckTilt();
   const resumeCardRef = useResumeTilt();
+  const resumePicture = useResumePicture(careerNear, resumeCardRef);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [isLightboxClosing, setIsLightboxClosing] = useState(false);
   const [photoOrigin, setPhotoOrigin] = useState(null);
@@ -1036,8 +1083,7 @@ export function App() {
                 aria-label="Open Edgar Agunias resume PDF"
               >
                 <img
-                  loading="lazy"
-                  src={careerNear ? '/images/edgar-resume-2027.svg' : undefined}
+                  src={resumePicture}
                   alt="Edgar Agunias resume"
                   width={612}
                   height={792}
