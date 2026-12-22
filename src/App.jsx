@@ -212,12 +212,39 @@ const aboutPhotos = [
 
 // The story photographs fill the viewport with `object-fit: cover`, so on a
 // screen narrower than the 3:2 frame the picture is sized by height instead.
-// Phones take one fixed file; the preload in index.html mirrors these rules.
+// A phone held upright takes a crop of just the part it shows, and one on its side
+// one fixed file; the preload in index.html mirrors these rules. Until the
+// photograph can be painted, a tiny blurred copy of it stands in its place.
 function StoryImage({ name, className, alt, fetchPriority }) {
+  const imageRef = useRef(null);
+  const [isShown, setIsShown] = useState(false);
+  useEffect(() => {
+    const image = imageRef.current;
+    let frame = 0;
+    // Two frames on, the photograph is on the screen and covers the copy.
+    const cover = () => {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setIsShown(true));
+      });
+    };
+    const decode = () => image.decode().then(cover, cover);
+    if (image.complete && image.naturalWidth) decode();
+    else image.addEventListener('load', decode, { once: true });
+    return () => {
+      image.removeEventListener('load', decode);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
-    <picture>
+    <picture className={isShown ? undefined : `is-coming is-coming-${name}`}>
+      <source
+        media="(max-width: 600px) and (max-aspect-ratio: 3/4)"
+        srcSet={`/images/${name}-tall-850.webp 638w, /images/${name}-tall-1280.webp 960w`}
+        sizes="75vh"
+      />
       <source media="(max-width: 600px)" srcSet={`/images/${name}-1920.webp`} />
       <img
+        ref={imageRef}
         loading={fetchPriority === 'high' ? 'eager' : 'lazy'}
         className={className}
         src={`/images/${name}-1600.webp`}
@@ -702,24 +729,25 @@ function useResumeTilt() {
   return resumeRef;
 }
 
-// Native lazy loading alone fetches the invisible deck and resume at the top.
-// Start the deck on the first scroll and Career a viewport before it appears.
+// Native lazy loading alone fetches the invisible portrait, deck and resume at the
+// top. The first scroll, or reaching for the About link, starts what About needs,
+// and Career starts a viewport before it appears.
 function useStoryAssets() {
-  const [loaded, setLoaded] = useState(false);
   const [started, setStarted] = useState(false);
   const [careerNear, setCareerNear] = useState(false);
   useLayoutEffect(() => {
-    // Give the hero the connection first, unless the visitor already scrolled.
-    const finish = () => setLoaded(true);
-    if (document.readyState === 'complete') finish();
-    else window.addEventListener('load', finish, { once: true });
+    const intent = new AbortController();
     const start = () => {
-      if (window.scrollY <= 0) return;
       setStarted(true);
-      window.removeEventListener('scroll', start);
+      intent.abort();
     };
-    window.addEventListener('scroll', start, { passive: true });
-    start();
+    const onScroll = () => { if (window.scrollY > 0) start(); };
+    const once = { passive: true, signal: intent.signal };
+    window.addEventListener('scroll', onScroll, once);
+    for (const type of ['pointerenter', 'touchstart', 'focus']) {
+      document.querySelector('.nav-about').addEventListener(type, start, once);
+    }
+    onScroll();
     let observer;
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver(([entry]) => {
@@ -732,16 +760,15 @@ function useStoryAssets() {
       setCareerNear(true);
     }
     return () => {
-      window.removeEventListener('scroll', start);
-      window.removeEventListener('load', finish);
+      intent.abort();
       observer?.disconnect();
     };
   }, []);
-  return { started, careerNear, showPortrait: started || loaded };
+  return { started, careerNear };
 }
 
 export function App() {
-  const { started, careerNear, showPortrait } = useStoryAssets();
+  const { started, careerNear } = useStoryAssets();
   const storyRef = useRef(null);
   const aboutLinkMotion = useAboutLinkMotion();
   const { isCopyInteractive, isAboutSettled } = useAboutProgress(storyRef, aboutLinkMotion);
@@ -887,7 +914,7 @@ export function App() {
             alt="A film photograph of globes behind a wood-and-glass display case"
             fetchPriority="high"
           />
-          {showPortrait && (
+          {started && (
             <StoryImage
               name="about-portrait"
               className="story-image story-image-about"

@@ -16,6 +16,27 @@ for width in 1600 1920 2400; do
   encode about-portrait.jpg "about-portrait-$width.webp" "$width"
 done
 
+# Portrait phones get the same photographs without the sides they never show: a 3:4
+# crop, placed where `object-position` in src/styles.css puts it (44% and 60% across),
+# so the framing does not change. They keep more of the film grain than the 1920 files
+# at a little over half the size. AVIF was tried and smoothed the grain.
+tall() {
+  local source="source-images/$1" name="$2" across="$3" width height side left
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$source" | awk '/pixel/ { printf "%s ", $2 } END { print "" }')
+  side=$((height * 3 / 4))
+  left=$(((width - side) * across / 100))
+  for tall in 850 1280; do
+    cwebp -quiet -q 84 -m 6 -sharp_yuv -crop "$left" 0 "$side" "$height" -resize 0 "$tall" "$source" -o "public/images/$name-tall-$tall.webp"
+  done
+}
+tall img-3327.jpg img-3327 44
+tall about-portrait.jpg about-portrait 60
+
+# About a kilobyte each, built into the page and shown until the photograph is there.
+for name in img-3327 about-portrait; do
+  cwebp -quiet -q 40 -m 6 -sharp_yuv -resize 96 0 "source-images/$name.jpg" -o "src/previews/$name.webp"
+done
+
 # The Career background is heavy film grain under a dark gradient, so it takes
 # a lower quality setting without a visible difference.
 encode career-building.jpg career-building.webp 1545 72

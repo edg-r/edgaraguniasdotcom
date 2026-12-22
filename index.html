@@ -9,14 +9,23 @@
       content="The personal site of Edgar Agunias."
     />
     <title>Edgar Agunias</title>
-    <!-- Start the hero photograph before the script runs. These two rules
+    <!-- Start the hero photograph before the script runs. These three rules
          mirror StoryImage in src/App.jsx. -->
     <link
       rel="preload"
       as="image"
       type="image/webp"
+      imagesrcset="/images/img-3327-tall-850.webp 638w, /images/img-3327-tall-1280.webp 960w"
+      imagesizes="75vh"
+      media="(max-width: 600px) and (max-aspect-ratio: 3/4)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
       href="/images/img-3327-1920.webp"
-      media="(max-width: 600px)"
+      media="(max-width: 600px) and (min-aspect-ratio: 751/1000)"
       fetchpriority="high"
     />
     <link
