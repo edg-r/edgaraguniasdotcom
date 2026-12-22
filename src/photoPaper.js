@@ -301,55 +301,23 @@ export function overlaps(a, b, length, slack = 4, dx = 0, dy = 0) {
   return true;
 }
 
-// How far `b` has to slide along (x, y) until it no longer overlaps `a`, both
-// flat and each at a pose { x, y, r }. 0 if they are apart already.
-export function wayClear(a, poseA, b, poseB, length, x, y) {
-  const ax = (poseA.r * Math.PI) / 180;
-  const bx = (poseB.r * Math.PI) / 180;
-  const dx = poseB.x - poseA.x;
-  const dy = poseB.y - poseA.y;
-  let least = Infinity;
-  for (let i = 0; i < 4; i += 1) {
-    const angle = (i < 2 ? ax : bx) + (i % 2) * (Math.PI / 2);
+// The direction, on the table, in which `a` is most nearly clear of `b`.
+export function sideOf(a, b) {
+  const ax = (a.now.r * Math.PI) / 180;
+  const bx = (b.now.r * Math.PI) / 180;
+  const x = a.now.x - b.now.x;
+  const y = a.now.y - b.now.y;
+  let best = null;
+  for (const angle of [ax, ax + Math.PI / 2, bx, bx + Math.PI / 2]) {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    const reach =
+    const along = x * c + y * s;
+    const share = Math.abs(along) /
       (extent(a.sheet, Math.cos(angle - ax), Math.sin(angle - ax)) +
-        extent(b.sheet, Math.cos(angle - bx), Math.sin(angle - bx))) * length;
-    const gap = dx * c + dy * s;
-    if (Math.abs(gap) >= reach) return 0;
-    const pace = x * c + y * s;
-    if (Math.abs(pace) > 1e-6) least = Math.min(least, (Math.sign(pace) * reach - gap) / pace);
+        extent(b.sheet, Math.cos(angle - bx), Math.sin(angle - bx)));
+    if (!best || share > best.share) best = { share, x: c * Math.sign(along), y: s * Math.sign(along) };
   }
-  return least;
-}
-
-// Points round the edge of the paper, as offsets into its mesh.
-export const rimOf = ([w, h]) => {
-  const [i, j] = [w >> 1, h >> 1];
-  return [[0, 0], [i, 0], [w, 0], [w, j], [w, h], [i, h], [0, h], [0, j]].map(
-    ([x, y]) => (y * (w + 1) + x) * 6,
-  );
-};
-
-// Is there a straight line between two outlines, with `gap` to spare?
-export function apart(a, b, gap) {
-  for (const [from, to] of [[a, b], [b, a]]) {
-    for (let i = 0; i < from.length; i += 2) {
-      const k = (i + 2) % from.length;
-      const ex = from[k] - from[i];
-      const ey = from[k + 1] - from[i + 1];
-      const size = Math.hypot(ex, ey) || 1;
-      const nx = ey / size;
-      const ny = -ex / size;
-      let edge = -Infinity;
-      let near = Infinity;
-      for (let j = 0; j < from.length; j += 2) edge = Math.max(edge, from[j] * nx + from[j + 1] * ny);
-      for (let j = 0; j < to.length; j += 2) near = Math.min(near, to[j] * nx + to[j + 1] * ny);
-      if (near - edge > gap) return true;
-    }
-  }
-  return false;
+  return best;
 }
 
 // Contact ------------------------------------------------------------------

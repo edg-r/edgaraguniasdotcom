@@ -7,14 +7,13 @@
 //   table: resting, or sliding to rest at (tx, ty, tr)
 //   fall:  dropping in from above the screen, before the first landing
 //   drag:  hanging from the pointer by the point where it was grabbed
-//   pull:  waiting under the prints on top of it while they part, by itself
+//   pull:  sliding out from under the prints on top of it, by itself
 //   held:  up at the viewer's face, facing them
 //
 // photoTableGL.js draws the prints as stiff sheets. If WebGL is missing or its
 // context is lost, the same values move plain DOM prints instead, always flat.
 
 import {
-  apart,
   buildMesh,
   buildShadow,
   CARD_RATIO,
@@ -27,10 +26,9 @@ import {
   MAX_TIP,
   meshContains,
   overlaps,
-  rimOf,
   shapeSheet,
+  sideOf,
   surface,
-  wayClear,
 } from './photoPaper.js';
 import { MAX_REST_ANGLE, pileFor, restSpot } from './photoPlacement.js';
 import { canCarry, openCourier } from './photoCopies.js';
@@ -42,12 +40,14 @@ const DROP_ALL = 2.3; // and most between the first and the last, however many t
 const START_WITH = 12; // pictures to have before the first print drops
 const PATIENCE = 2.5; // seconds to wait for one late picture before going past it
 const REACH = 2; // how many prints up the pile a raised one can lift
-const PART_PACE = 17; // how quickly the prints on a covered one get out of its way
-const PART_TIP = 0.42; // how steeply they tip up toward it, in radians
-const PART_EVERY = 0.012; // seconds between one of them starting and the next
-const STRAY = 0.02; // farthest others can push a print from its place, in prints
+const RISE = 0.13; // seconds a print takes to come up through others, from its raised edge to the far one
+const BRIM = 0.12; // the strip at its edge that a print slipping off it can still overhang
+const BRIM_TIME = 0.07; // and the seconds that strip takes to come up
+const SEAM = 0.07; // softness of its shadow along that line, as a share of the print
 const GLIDE = 8; // how quickly a released print stops, per second
 const SKID = 14; // and one that has just dropped onto the table
+const STRAY = 0.11; // how far others can push a print from where it was put, in all, as a share of it
+const STRAY_TURN = 5; // and degrees
 const WEIGHT = 45; // how hard a raised side falls, radians per second squared
 const MAX_SPEED = 1500;
 const HOLD_MS = 190; // a finger resting this long lifts the print
@@ -114,19 +114,17 @@ export function createPhotoTable(panel, layout, onHeld) {
     fine: 0,
     courier: null,
     plain: [], // the same as images, without WebGL
-    home: { x: 0, y: 0, r: 0 }, // where it was put; others push it off this a little
-    // Coming up through the pile, and for how long.
+    home: null, // where it was put
+    // Coming out from under others: `pins` are the prints lying on it.
     emerging: false,
-    since: 0,
-    through: false, // let go, but far enough out to come up anyway
+    pins: new Set(),
+    rise: null, // coming up through the prints it had slid beneath
     from: null,
+    pulled: 0,
     tug: 0,
-    // Moved aside for the print `by`: which way, how far, and how much of that.
-    part: null,
-    shade: 1, // of the shadows that prints above throw on it
-    cast: 1, // of its own shadow
-    rim: null, // the offsets of its edge in the mesh, and that edge on screen
-    edge: new Float64Array(16),
+    headX: 0,
+    headY: 0,
+    slid: 0,
     load: null,
   }));
   // Landscape and portrait screens may stack the prints differently.
@@ -167,22 +165,17 @@ export function createPhotoTable(panel, layout, onHeld) {
     print.tx = spot.x;
     print.ty = spot.y;
     print.tr = spot.r;
+    print.home = { x: print.tx, y: print.ty, r: print.tr };
   };
 
-  // Put down for good, by the layout or by hand.
-  const place = (print, x, y, angle) => {
-    setRest(print, x, y, angle);
-    Object.assign(print.home, { x: print.tx, y: print.ty, r: print.tr });
-  };
-
-  // Pushed by another print. However often that happens, it stays by its home,
-  // so the pile never spreads and no hole opens in it.
-  const nudge = (print, dx, dy, turned) => {
+  // Moved by another print. One pull never moves it as far as this allows; many
+  // would in the end open gaps in the pile.
+  const nudge = (print, x, y, angle) => {
     const { home } = print;
-    const x = print.tx + dx - home.x;
-    const y = print.ty + dy - home.y;
-    const k = Math.min(1, (size.print * STRAY) / (Math.hypot(x, y) || 1));
-    setRest(print, home.x + x * k, home.y + y * k, home.r + clamp(print.tr + turned - home.r, -1.2, 1.2));
+    const far = Math.hypot(x - home.x, y - home.y);
+    const k = Math.min(1, (STRAY * size.print) / (far || 1));
+    setRest(print, home.x + (x - home.x) * k, home.y + (y - home.y) * k, clamp(angle, home.r - STRAY_TURN, home.r + STRAY_TURN));
+    print.home = home;
   };
 
   const heldLength = (print) => {
@@ -220,9 +213,11 @@ export function createPhotoTable(panel, layout, onHeld) {
     for (const print of prints) {
       if (!print.moved) {
         const [x, y, r] = size.tall ? print.data.tall : print.data.wide;
-        place(print, (x / 100) * size.w, (y / 100) * size.h, r);
+        setRest(print, (x / 100) * size.w, (y / 100) * size.h, r);
       } else {
-        place(print, (print.home.x / old.w) * size.w, (print.home.y / old.h) * size.h, print.home.r);
+        const { tx, ty, tr, home } = print;
+        setRest(print, (home.x / old.w) * size.w, (home.y / old.h) * size.h, home.r);
+        nudge(print, (tx / old.w) * size.w, (ty / old.h) * size.h, tr);
       }
       if (print.big) setBig(print, true);
       if (print.fall) aimFall(print);
@@ -262,20 +257,22 @@ export function createPhotoTable(panel, layout, onHeld) {
     });
   };
 
-  // On top of everything on the table. What is still on its way down from the
-  // hand lands on top of that, unless `over` says otherwise.
-  const raise = (print, over = false) => {
+  const raise = (print) => {
+    // One that was coming up from beneath this print now does so beneath the next.
+    for (const { rise: going } of prints) {
+      for (const part of going?.parts ?? []) {
+        if (part.under === print) part.under = pile[pile.indexOf(print) + 1] ?? null;
+      }
+    }
     pile.splice(pile.indexOf(print), 1);
-    let i = pile.length;
-    while (!over && i > 0 && pile[i - 1].now.p > 0.015) i -= 1;
-    pile.splice(i, 0, print);
+    pile.push(print);
     stack();
   };
 
   // The screen was turned: take up the other pile order, with anything the
   // visitor has moved left on top. Not while a print is on the move.
   const repile = () => {
-    if (piledTall === size.tall || queue || held || gesture || prints.some((print) => print.emerging)) return;
+    if (piledTall === size.tall || queue || held || gesture || prints.some((print) => print.emerging || print.rise)) return;
     const from = pileOf(piledTall);
     const to = pileOf(size.tall);
     piledTall = size.tall;
@@ -284,202 +281,149 @@ export function createPhotoTable(panel, layout, onHeld) {
     stack();
   };
 
-  // Coming up through the pile --------------------------------------------
-  //
-  // A covered print is never drawn through the ones on it, and never jumps over
-  // them. They tip up and slide aside until there is a gap its own size, and it
-  // comes up through that. It changes places with a print above only once the two
-  // are apart on screen, so the change itself cannot be seen.
-
-  // How far out a print is, from 0 (just touched) to 1 (all the way): a short drag
-  // only stirs the prints on it.
-  const effort = (print) => {
-    if (print.mode === 'pull' || print.through || gesture?.kind === 'carry') return 1;
-    const gone = Math.hypot(print.now.x - print.from.x, print.now.y - print.from.y) / size.print;
-    const t = clamp((gone - 0.03) / 0.17, 0, 1);
-    return t * t * (3 - 2 * t);
-  };
-
-  // Which way a print should give: the shortest, but away from the one coming up
-  // and not off the table.
-  const chooseWay = (print, other, ahead) => {
-    const outX = other.home.x - print.now.x;
-    const outY = other.home.y - print.now.y;
-    const out = Math.hypot(outX, outY) || 1;
-    let best = null;
-    for (let i = 0; i < 24; i += 1) {
-      const angle = (i / 24) * Math.PI * 2;
-      const x = Math.cos(angle);
-      const y = Math.sin(angle);
-      const far = Math.max(
-        wayClear(print, print.now, other, other.home, size.print, x, y),
-        wayClear(print, ahead, other, other.home, size.print, x, y),
-      ) / size.print;
-      const endX = other.home.x + x * far * size.print;
-      const endY = other.home.y + y * far * size.print;
-      const outside = Math.max(0, -endX, endX - size.w) + Math.max(0, size.print * 0.3 - endY, endY - size.h);
-      const cost = far - (0.12 * (x * outX + y * outY)) / out + (outside / size.print) * 2;
-      if (!best || cost < best.cost) best = { x, y, cost };
-    }
-    return best;
-  };
-
-  const partAside = (print) => {
-    const { now, speed } = print;
-    const amount = effort(print);
-    const ahead = { x: now.x + speed.x * 0.09, y: now.y + speed.y * 0.09, r: now.r };
-    let rank = 0;
-    // From the top down, so the pile opens in a quick ripple.
-    for (let i = pile.length - 1; pile[i] !== print; i -= 1) {
-      const other = pile[i];
-      if (!lies(other)) continue;
-      const touching = overlaps(print, other, size.print, 0) || !apart(print.edge, other.edge, 2);
-      const inWay = touching ||
-        wayClear(print, now, other, other.home, size.print, 1, 0) > 0 ||
-        wayClear(print, ahead, other, other.home, size.print, 1, 0) > 0;
-      if (!inWay) {
-        if (other.part) comeBack(other);
-        continue;
-      }
-      if (other.part?.by !== print) {
-        const way = chooseWay(print, other, ahead);
-        other.part = {
-          by: print,
-          x: way.x,
-          y: way.y,
-          far: 0,
-          amount: 0,
-          wait: rank * PART_EVERY,
-          turned: (way.x * (other.home.y - now.y) - way.y * (other.home.x - now.x) > 0 ? -1 : 1) * 3,
-        };
-      }
-      rank += 1;
-      const { part } = other;
-      let far = wayClear(print, now, other, other.home, size.print, part.x, part.y);
-      if (far > size.print * 0.6) {
-        // Chased by a drag: it steps out to the side instead, if that is much shorter.
-        const way = chooseWay(print, other, ahead);
-        const less = wayClear(print, now, other, other.home, size.print, way.x, way.y);
-        if (less < far * 0.7) {
-          Object.assign(part, { x: way.x, y: way.y });
-          far = less;
-        }
-      }
-      // Should it still be in the way after a while, it goes farther.
-      const late = touching ? Math.max(0, print.since - 0.35) * 1.5 : 0;
-      part.far = far + (0.05 + late) * size.print;
-      part.amount = amount;
-      other.awake = true;
-    }
-    return amount;
-  };
-
-  // The way is clear: it falls back to where it lay, a touch off.
-  const comeBack = (other) => {
-    const { part } = other;
-    other.part = null;
-    other.awake = true;
-    const gone = Math.hypot(other.now.x - other.home.x, other.now.y - other.home.y) / size.print;
-    if (gone < 0.06) return;
-    const push = size.print * 0.012;
-    nudge(other, part.x * push, part.y * push, part.turned * 0.2);
-  };
-
-  // Left in the layer it has reached.
-  const tuckIn = (print) => {
-    print.emerging = print.through = false;
-    for (const other of prints) if (other.part?.by === print) comeBack(other);
-  };
-
-  // Everything but the prints of the entrance that are not down yet.
-  const settled = (print) => !print.waiting && !print.fall;
-
-  const findEdge = (print) => {
-    print.rim ??= rimOf(print.sheet.cells);
-    print.rim.forEach((from, i) => project(print.sheet.mesh, from, print.edge, i * 2));
-  };
-
-  // Runs on the shapes about to be drawn.
-  const comeUp = (print, dt) => {
-    print.since += dt;
+  // The prints lying on `print` when it was taken, and on those, however deep,
+  // stay above it until it has slid clear of the first ones or gone more than
+  // its own length. It then comes out over everything on the table, but never
+  // over a print that is in the hand or in the air. In a deep pile it is under
+  // other prints again by then, and comes up through those: see `rise`.
+  const climb = (print) => {
     const from = pile.indexOf(print);
     const above = pile.slice(from + 1);
-    findEdge(print);
-    above.forEach(findEdge);
-    const amount = partAside(print);
-
-    // Shadows give way first, so that they do not blink when the order changes.
-    const dark = amount < 0.3 ? 1 : 0;
-    const k = 1 - Math.exp(-22 * dt);
-    print.shade = mix(print.shade, dark, k);
-    print.cast = mix(print.cast, dark, k);
-
-    const kept = [];
-    for (const other of above) {
-      if (
-        !lies(other) ||
-        !apart(print.edge, other.edge, 2) ||
-        kept.some((under) => !apart(under.edge, other.edge, 0))
-      ) kept.push(other);
+    const slipped = [];
+    for (const pin of print.pins) {
+      if (lies(pin) && overlaps(print, pin, size.print)) continue;
+      print.pins.delete(pin);
+      if (lies(pin)) slipped.push(pin);
     }
-    if (print.shade < 0.05 && kept.length < above.length) {
-      const freed = above.filter((other) => !kept.includes(other));
-      pile.splice(from, pile.length, ...freed, print, ...kept);
-      for (const other of freed) if (other.part) comeBack(other);
+    if (Math.hypot(print.now.x - print.from.x, print.now.y - print.from.y) > size.print * 1.1) print.pins.clear();
+    const kept = [];
+    if (print.pins.size) {
+      for (const other of above) {
+        if (!lies(other)) continue;
+        if (print.pins.has(other) || kept.some((k) => overlaps(k, other, size.print))) kept.push(other);
+      }
+    }
+    const freed = above.filter((other) => lies(other) && !kept.includes(other));
+    if (freed.length) {
+      const over = above.filter((other) => !freed.includes(other));
+      const covers = freed.some((other) => overlaps(print, other, size.print));
+      const under = freed.find((other) => slipped.includes(other) || overlaps(print, other, size.print));
+      if (under) startRise(print, under, !covers);
+      pile.splice(from, pile.length, ...freed, print, ...over);
       stack();
     }
-    if (!pile.slice(pile.indexOf(print) + 1).some(settled)) tuckIn(print);
-    print.awake = true;
+    if (!kept.length) print.emerging = false;
   };
 
-  // Only one print comes up at a time. Any other stays in the layer it reached.
+  // A print is stiff and one side of it is up, so that side is through the prints
+  // over it first, and the line where it cuts between them runs back to its low
+  // edge. It is drawn in two pieces for that long, one on each side of the line,
+  // both solid: `under` is the lowest print that still covers the low piece. Those
+  // it slides beneath meanwhile get a line of their own, further forward.
+  // `brief`: it is clear already, but the print that just slipped off is still
+  // tipped up and hangs over its edge. Then only that edge has to come through,
+  // and the print does not wait for it.
+  const startRise = (print, under, brief) => {
+    const { sheet } = print;
+    if (!print.rise) {
+      let { tipX: x, tipY: y } = sheet;
+      if (brief || sheet.tip < 0.02) {
+        const side = sideOf(print, under);
+        const a = radians(-print.now.r);
+        x = side.x * Math.cos(a) - side.y * Math.sin(a);
+        y = side.x * Math.sin(a) + side.y * Math.cos(a);
+      }
+      print.rise = { x, y, reach: extent(sheet, x, y), parts: [] };
+    }
+    const { reach, parts } = print.rise;
+    const last = parts.at(-1);
+    if (brief && last) {
+      parts.push({ ...last, under, brief }); // along with the line already on its way
+      return;
+    }
+    const t = brief ? (1 + (reach - BRIM) / (reach + 1.6 * SEAM)) / 2 : 0;
+    parts.push({ under, brief, t, pace: (1 - t) / (brief ? BRIM_TIME : RISE) });
+  };
+
+  const risen = (print) => !print.rise || print.rise.parts.every((part) => part.brief);
+
+  const rise = (print, dt) => {
+    const { parts } = print.rise;
+    for (const part of parts) part.t += dt * part.pace;
+    while (parts[0]?.t >= 1) parts.shift();
+    if (!parts.length) print.rise = null;
+  };
+
+  // Where the line is, from the middle of the paper toward the raised side.
+  const lineOf = ({ reach }, { t }) => (reach + 1.6 * SEAM) * (1 - 2 * t);
+
+  // Only one print comes out at a time. Any other stays in the layer it reached.
   const leaveOthers = (print) => {
     for (const other of prints) {
       if (other === print || (!other.emerging && other.mode !== 'pull')) continue;
       if (other.mode === 'pull') other.mode = 'table';
-      tuckIn(other);
+      other.emerging = false;
+      other.pins.clear();
     }
   };
 
-  // Take a print by hand. Covered, it has to come up through the others.
+  // Take a print by hand. Covered, it has to come out from under the others.
   const loosen = (print) => {
     leaveOthers(print);
+    print.pins.clear();
     print.from = { x: print.now.x, y: print.now.y };
-    print.since = print.tug = 0;
-    print.through = false;
-    if (print.part) comeBack(print);
-    print.emerging = false;
+    print.pulled = print.tug = print.headX = print.headY = 0;
     if (paper() && print.now.p < 0.02) {
-      const above = pile.slice(pile.indexOf(print) + 1).filter(settled);
-      [print, ...above].forEach(findEdge);
-      print.emerging = above.some((other) =>
-        overlaps(print, other, size.print, 0) || !apart(print.edge, other.edge, 2));
+      const above = pile.slice(pile.indexOf(print) + 1);
+      for (const other of above) {
+        other.slid = 0;
+        if (lies(other) && overlaps(print, other, size.print)) print.pins.add(other);
+      }
     }
-    if (!print.emerging) raise(print, print.now.p > 0.015);
+    print.emerging = print.pins.size > 0;
+    if (print.emerging) climb(print);
+    else raise(print);
     return print.emerging;
   };
 
-  // It gives way a little itself where that saves the others a longer one.
-  const startPull = (print, after) => {
-    const covers = pile.slice(pile.indexOf(print) + 1).filter(lies);
+  // The shortest way out from under everything on top, staying on the table and
+  // ending beneath as few other prints as possible.
+  const wayOut = (print) => {
+    const pins = [...print.pins];
+    const others = pile.slice(pile.indexOf(print) + 1).filter((other) => lies(other) && !print.pins.has(other));
     let best = null;
-    for (let i = 0; i <= 16; i += 1) {
-      const angle = (i / 8) * Math.PI * 2;
-      const far = i === 16 ? 0 : (i < 8 ? 0.12 : 0.24) * size.print;
-      const pose = { x: print.now.x + Math.cos(angle) * far, y: print.now.y + Math.sin(angle) * far, r: print.now.r };
-      let cost = (far / size.print) ** 2 * 1.5;
-      for (const other of covers) {
-        let least = Infinity;
-        for (let j = 0; j < 12 && least; j += 1) {
-          const way = (j / 12) * Math.PI * 2;
-          least = Math.min(least, wayClear(print, pose, other, other.home, size.print, Math.cos(way), Math.sin(way)));
-        }
-        cost += (least / size.print) ** 2 + (least > 0 ? 0.02 : 0);
+    for (let i = 0; i < 32; i += 1) {
+      const angle = (i / 32) * Math.PI * 2;
+      const x = Math.cos(angle);
+      const y = Math.sin(angle);
+      let far = 0;
+      while (far < size.print * 1.8 &&
+        pins.some((pin) => overlaps(print, pin, size.print, 4, x * far, y * far))) {
+        far += size.print * 0.03;
       }
-      if (!best || cost < best.cost) best = { x: pose.x, y: pose.y, cost };
+      const endX = print.now.x + x * far;
+      const endY = print.now.y + y * far;
+      const outside =
+        Math.max(0, -endX, endX - size.w) + Math.max(0, size.print * 0.2 - endY, endY - size.h);
+      const under = others.filter((other) => overlaps(print, other, size.print, 4, x * far, y * far)).length;
+      const cost = far + outside * 2.5 + under * size.print * 0.05;
+      if (!best || cost < best.cost) best = { x, y, far, cost };
     }
+    return best;
+  };
+
+  const startPull = (print, after) => {
+    const way = wayOut(print);
+    const a = radians(-print.now.r);
     print.mode = 'pull';
-    print.pull = { after, x: best.x, y: best.y };
+    print.pull = {
+      after,
+      since: 0,
+      x: print.now.x + way.x * (way.far + size.print * 0.16),
+      y: print.now.y + way.y * (way.far + size.print * 0.16),
+      gripX: way.x * Math.cos(a) - way.y * Math.sin(a),
+      gripY: way.x * Math.sin(a) + way.y * Math.cos(a),
+    };
   };
 
   // A landing print pushes a little air under its neighbors.
@@ -497,7 +441,12 @@ export function createPhotoTable(panel, layout, onHeld) {
       other.speed.y += (dy / distance) * push;
       other.speed.r += (dx > 0 ? 1 : -1) * push * 0.14;
       if (shift) {
-        nudge(other, (dx / distance) * push * 0.07, (dy / distance) * push * 0.07, (dx > 0 ? 1 : -1) * push * 0.008);
+        nudge(
+          other,
+          other.tx + (dx / distance) * push * 0.07,
+          other.ty + (dy / distance) * push * 0.07,
+          other.tr + (dx > 0 ? 1 : -1) * push * 0.008,
+        );
       }
       other.awake = true;
     }
@@ -588,10 +537,11 @@ export function createPhotoTable(panel, layout, onHeld) {
     print.has.full = false;
   };
 
-  const pickUp = (print) => {
+  const pickUp = (print, from) => {
     if (held) return;
     held = print;
     print.mode = 'held';
+    print.back = from ?? { x: print.tx, y: print.ty, r: print.tr };
     print.fall = null;
     print.landing = false;
     print.moved = true;
@@ -601,7 +551,6 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (!print.big) setBig(print, true);
     paint(print);
     if (loosen(print)) startPull(print, 'held');
-    else raise(print, true);
     showCopies(print);
     print.awake = true;
     print.card.focus({ preventScroll: true });
@@ -613,7 +562,6 @@ export function createPhotoTable(panel, layout, onHeld) {
     held = null;
     print.mode = 'table';
     if (renderer) stopCopies(print);
-    if (print.emerging) tuckIn(print);
     print.landing = print.skid = true;
     print.awake = true;
     announce();
@@ -624,7 +572,7 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (!held) return;
     const print = held;
     if (gesture?.print === print) endGesture();
-    setRest(print, print.home.x, print.home.y, print.home.r);
+    nudge(print, print.back.x, print.back.y, print.back.r);
     letGo(print);
     print.card.focus({ preventScroll: true });
   };
@@ -695,16 +643,12 @@ export function createPhotoTable(panel, layout, onHeld) {
     }
     if (now.p > 0.04) {
       // Still on its way down from the hand: land where the pointer let go.
-      place(print, gesture.point.x, gesture.point.y, print.tr);
+      setRest(print, gesture.point.x, gesture.point.y, print.tr);
       print.skid = true;
     } else if (glide) {
-      place(print, x + speed.x / GLIDE, y + speed.y / GLIDE, now.r + speed.r / 14);
+      setRest(print, x + speed.x / GLIDE, y + speed.y / GLIDE, now.r + speed.r / 14);
     } else {
-      place(print, x, y, now.r);
-    }
-    if (print.emerging) {
-      if (effort(print) > 0.5) print.through = true;
-      else tuckIn(print);
+      setRest(print, x, y, now.r);
     }
     print.mode = 'table';
     print.landing = true;
@@ -790,6 +734,7 @@ export function createPhotoTable(panel, layout, onHeld) {
       kind: 'move',
       print,
       touch: event.pointerType === 'touch',
+      from: { x: print.tx, y: print.ty, r: print.tr },
     };
     if (gesture.touch) {
       // A finger may be about to scroll the page. Wait for a sideways move or
@@ -845,7 +790,7 @@ export function createPhotoTable(panel, layout, onHeld) {
 
   const onPointerUp = (event) => {
     if (!gesture || event.pointerId !== gesture.id) return;
-    const { print, kind, travel, touch, dragging, heldDown } = gesture;
+    const { print, kind, travel, touch, dragging, heldDown, from } = gesture;
     const cancelled = event.type === 'pointercancel';
     const tapped = !cancelled && travel < (touch ? 9 : 5);
     ignoreClickUntil = performance.now() + 400;
@@ -861,7 +806,7 @@ export function createPhotoTable(panel, layout, onHeld) {
     }
     if (kind === 'move' && tapped && !heldDown) {
       endGesture();
-      pickUp(print);
+      pickUp(print, from);
       return;
     }
     if (dragging) release(print, !cancelled && !reduce);
@@ -935,7 +880,7 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (print.waiting || print.fall) return;
     print.moved = true;
     surfacePrint(print);
-    place(print, print.home.x + arrow[0] * step, print.home.y + arrow[1] * step, print.home.r);
+    setRest(print, print.tx + arrow[0] * step, print.ty + arrow[1] * step, print.tr);
     if (!reduce && print.mode === 'table') print.speed.l = 7;
     print.awake = true;
     wake();
@@ -1013,11 +958,11 @@ export function createPhotoTable(panel, layout, onHeld) {
 
     if (print.mode === 'pull') {
       const { pull } = print;
-      spring(print, 'x', pull.x, 12, 1, dt);
-      spring(print, 'y', pull.y, 12, 1, dt);
+      spring(print, 'x', pull.x, 8, 1, dt);
+      spring(print, 'y', pull.y, 8, 1, dt);
       spring(print, 'r', print.tr, 9, 0.8, dt);
       spring(print, 'p', 0, 11, 1, dt);
-      spring(print, 'l', 0.4, 12, 1, dt);
+      spring(print, 'l', 0.32, 15, 1, dt);
       spring(print, 'rx', 0, 13, 0.8, dt);
       spring(print, 'ry', 0, 13, 0.8, dt);
       return;
@@ -1039,26 +984,6 @@ export function createPhotoTable(panel, layout, onHeld) {
       spring(print, 'r', print.tr + swing, 11, 0.55, dt);
       spring(print, 'rx', soften(-speed.y * 0.008, 9), 13, 0.8, dt);
       spring(print, 'ry', soften(speed.x * 0.008, 11), 13, 0.8, dt);
-      return;
-    }
-
-    if (print.part) {
-      // Aside, and up off the pile, for the print coming through.
-      const { part } = print;
-      part.wait -= dt;
-      const go = part.wait > 0 ? 0 : part.amount;
-      spring(print, 'x', print.home.x + part.x * part.far * go, PART_PACE, 1, dt);
-      spring(print, 'y', print.home.y + part.y * part.far * go, PART_PACE, 1, dt);
-      const rush = Math.hypot(speed.x, speed.y) / (size.print * 8.5);
-      if (rush > 1) {
-        speed.x /= rush;
-        speed.y /= rush;
-      }
-      spring(print, 'r', print.home.r + part.turned * go, 14, 1, dt);
-      spring(print, 'l', 0.1 + 0.4 * go, 16, 1, dt);
-      spring(print, 'p', 0, 14, 1, dt);
-      spring(print, 'rx', 0, 18, 1, dt);
-      spring(print, 'ry', 0, 18, 1, dt);
       return;
     }
 
@@ -1170,7 +1095,7 @@ export function createPhotoTable(panel, layout, onHeld) {
         planFall(print);
         raise(print);
         const hand = gesture?.dragging ? gesture.print : held;
-        if (hand && !hand.emerging) raise(hand, true);
+        if (hand && !hand.emerging) raise(hand);
         nextDrop = Math.max(clock - dropEvery / 2, nextDrop) + dropEvery;
       }
     }
@@ -1254,6 +1179,33 @@ export function createPhotoTable(panel, layout, onHeld) {
     sheet.bow += sheet.bowSpeed * dt;
   };
 
+  // How much of a print lies under its pins, and where the middle of that is.
+  const covered = (print) => {
+    const { sheet, now } = print;
+    const a = radians(now.r);
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    let count = 0;
+    let x = 0;
+    let y = 0;
+    for (let j = 0; j < 9; j += 1) {
+      for (let i = 0; i < 9; i += 1) {
+        const u = (i / 4 - 1) * sheet.halfW;
+        const v = (j / 4 - 1) * sheet.halfH;
+        const px = now.x + (u * c - v * s) * size.print;
+        const py = now.y + (u * s + v * c) * size.print;
+        for (const pin of print.pins) {
+          if (!footprintContains(pin, size.print, px, py)) continue;
+          count += 1;
+          x += u;
+          y += v;
+          break;
+        }
+      }
+    }
+    return { share: count / 81, x: count ? x / count : 0, y: count ? y / count : 0 };
+  };
+
   const bend = (print, lowers, dt) => {
     const { sheet, now, speed } = print;
     const fast = Math.hypot(speed.x, speed.y);
@@ -1277,22 +1229,36 @@ export function createPhotoTable(panel, layout, onHeld) {
     const alongX = (speed.x * Math.cos(a) - speed.y * Math.sin(a)) / (fast || 1);
     const alongY = (speed.x * Math.sin(a) + speed.y * Math.cos(a)) / (fast || 1);
 
-    if (print.mode === 'pull') {
-      each((d) => {
-        springTip(sheet, 0, 0, 14, 1, d);
-        springBow(sheet, 0, 0, 14, 1, d);
-      });
-      return;
-    }
-
-    if (print.mode === 'drag') {
-      const gx = gesture.gx / size.print;
-      const gy = gesture.gy / size.print;
+    if (print.mode === 'drag' || print.mode === 'pull') {
+      const pulling = print.mode === 'pull';
+      const gx = pulling ? print.pull.gripX * extent(sheet, 1, 0) : gesture.gx / size.print;
+      const gy = pulling ? print.pull.gripY * extent(sheet, 0, 1) : gesture.gy / size.print;
+      print.pulled += fast * dt;
       // Rises at once with a tug and eases off while the print is held still.
       const tug = clamp(fast / 260, 0, 1);
       print.tug = mix(print.tug, tug, 1 - Math.exp(-(tug > print.tug ? 16 : 3) * dt));
+      if (fast > 15) {
+        const k = 1 - Math.exp(-9 * dt);
+        print.headX = mix(print.headX, speed.x / fast, k);
+        print.headY = mix(print.headY, speed.y / fast, k);
+      }
+      if (print.emerging) {
+        // The held side comes up while the covered part is pinned down.
+        const under = covered(print);
+        const x = gx - under.x;
+        const y = gy - under.y;
+        const n = Math.max(0.3, Math.hypot(x, y));
+        const strain = clamp(fast / 700, 0, 1) * clamp(under.share * 5, 0, 1);
+        const tip = 0.15 + 0.08 * strain;
+        each((d) => {
+          springTip(sheet, (x / n) * tip, (y / n) * tip, 17, 1, d);
+          springBow(sheet, 0, 0, 14, 1, d);
+        });
+        return;
+      }
       const n = Math.max(0.3, Math.hypot(gx, gy));
-      const tip = now.p > 0.05 ? 0 : 0.05 + (print.emerging ? 0.08 * print.tug : 0);
+      // The raised side stays up until all of it is through.
+      const tip = now.p > 0.05 ? 0 : risen(print) ? 0.05 : 0.15;
       const trail = soften(fast * 0.0001, 0.05);
       each((d) => {
         springTip(sheet, (gx / n) * tip, (gy / n) * tip, 17, 1, d);
@@ -1301,29 +1267,48 @@ export function createPhotoTable(panel, layout, onHeld) {
       return;
     }
 
-    if (print.part) {
-      // Propped open like a door, hinged on the side away from the gap.
-      const { part } = print;
-      const x = -(part.x * Math.cos(a) - part.y * Math.sin(a));
-      const y = -(part.x * Math.sin(a) + part.y * Math.cos(a));
-      const tip = part.wait > 0 ? 0 : 0.05 + (PART_TIP - 0.05) * part.amount;
-      each((d) => {
-        springTip(sheet, x * tip, y * tip, 19, 1, d);
-        springBow(sheet, 0, 0, 14, 1, d);
-      });
-      return;
-    }
-
     const push = lowers.length && lies(print) ? contact(print, lowers, size.print, unit()) : null;
+    const puller = lowers.find((lower) => lower.pins.has(print));
     if (push) {
-      // Prints on their way aside slip out from under this one: it only stirs.
-      const slipping = lowers.some((lower) => lower.part);
-      const tip = Math.min(slipping ? 0.07 : MAX_TIP, push.tip);
-      const ride = (clearance(sheet, push.x, push.y, tip) * size.print) / unit();
-      print.load = { ride: slipping ? Math.min(0.15, ride) : ride };
+      let { tip } = push;
+      let towardX = push.x;
+      let towardY = push.y;
+      if (puller && puller.mode !== 'table') {
+        // The moving edge catches under this one and props it up higher than
+        // it would lie by itself, more the harder it is pulled.
+        const rate = Math.hypot(puller.speed.x, puller.speed.y);
+        const start = clamp(puller.pulled / 60, 0, 1) * clamp(puller.now.l / 0.2, 0, 1);
+        tip = Math.max(tip, (0.1 + (0.12 + 0.2 * puller.tug) * start) * (1 - push.middle));
+
+        // The pull also draws the raised side round toward the corner being dragged.
+        const headX = puller.headX * Math.cos(a) - puller.headY * Math.sin(a);
+        const headY = puller.headX * Math.sin(a) + puller.headY * Math.cos(a);
+        const lead = start * clamp(headX * push.x + headY * push.y + 0.5, 0, 1);
+        towardX += headX * lead;
+        towardY += headY * lead;
+
+        // It is dragged and turned slightly by the paper sliding under it.
+        const share = clamp(push.share * 5, 0, 1);
+        const slip = rate * dt * 0.09 * share;
+        if (rate > 20 && print.slid < 20) {
+          print.slid += slip;
+          print.moved = true;
+          const b = radians(now.r);
+          const armX = push.centerX * Math.cos(b) - push.centerY * Math.sin(b);
+          const armY = push.centerX * Math.sin(b) + push.centerY * Math.cos(b);
+          const vx = puller.speed.x / rate;
+          const vy = puller.speed.y / rate;
+          nudge(print, print.tx + vx * slip, print.ty + vy * slip, print.tr + (armX * vy - armY * vx) * slip * 0.42);
+        }
+      }
+      const length = Math.hypot(towardX, towardY) || 1;
+      towardX /= length;
+      towardY /= length;
+      tip = Math.min(MAX_TIP, tip);
+      print.load = { ride: (clearance(sheet, towardX, towardY, tip) * size.print) / unit() };
       print.awake = true;
       each((d) => {
-        springTip(sheet, push.x * tip, push.y * tip, 19, 1, d);
+        springTip(sheet, towardX * tip, towardY * tip, 19, 1, d);
         springBow(sheet, 0, 0, 14, 1, d);
       });
       return;
@@ -1340,7 +1325,7 @@ export function createPhotoTable(panel, layout, onHeld) {
   };
 
   const isStill = (print) => {
-    if (print.mode === 'drag' || print.mode === 'pull' || print.fall || print.part || print.emerging || print.cast < 0.99) return false;
+    if (print.mode === 'drag' || print.mode === 'pull' || print.fall || print.rise) return false;
     const { now, speed, sheet } = print;
     for (const key in speed) {
       const tiny = key === 'p' || key === 'l' ? 0.004 : 0.4;
@@ -1377,8 +1362,8 @@ export function createPhotoTable(panel, layout, onHeld) {
     Object.assign(print.now, { x: print.tx, y: print.ty, r: print.tr, p: 0, l: 0, rx: 0, ry: 0 });
     for (const key in print.speed) print.speed[key] = 0;
     flatten(print.sheet);
-    print.emerging = print.through = false;
-    print.shade = print.cast = 1;
+    print.emerging = false;
+    print.pins.clear();
     if (print.big) setBig(print, false);
     stopCopies(print);
     renderer?.dropCopy(print.index, 'hand');
@@ -1460,26 +1445,33 @@ export function createPhotoTable(panel, layout, onHeld) {
     if (!renderer) return;
     const low = [];
     const high = [];
-    let spare = null;
-    const sheet = (print) => {
+    const sheet = (print, from = -9, to = 9) => {
       const { now } = print;
       const layer = {
         index: print.index,
         length: visualLength(print),
         turn: radians(now.r),
-        shadow: (1 - clamp(now.p * 1.15, 0, 1)) * print.cast,
+        shadow: 1 - clamp(now.p * 1.15, 0, 1),
         sharp: print.sharp,
         fine: print.fine,
         matte: clamp((now.p - 0.1) / 0.8, 0, 1), // the paper shows as it nears the eye
         changed: print.dirty,
+        cut: print.rise && { x: print.rise.x, y: print.rise.y, reach: print.rise.reach, from, to, soft: SEAM },
       };
       print.dirty = false;
       return layer;
     };
+    const rising = prints.filter((print) => print.rise);
     for (const print of pile) {
       if (print.waiting) continue;
-      if (print.emerging) spare = { index: print.index, shade: print.shade };
-      (print.now.p > 0.015 ? high : low).push(sheet(print));
+      for (const other of rising) {
+        const { parts } = other.rise;
+        parts.forEach((part, i) => {
+          if (part.under === print) low.push(sheet(other, i ? lineOf(other.rise, parts[i - 1]) : -9, lineOf(other.rise, part)));
+        });
+      }
+      const last = print.rise?.parts.at(-1);
+      (print.now.p > 0.015 ? high : low).push(sheet(print, last && lineOf(print.rise, last)));
     }
     renderer.draw({
       origin: [size.left - window.scrollX, size.top - size.panelTop - view.top],
@@ -1487,7 +1479,6 @@ export function createPhotoTable(panel, layout, onHeld) {
       layers: [...low, ...high],
       dim: dimAmount() * DIM,
       dimFrom: low.length,
-      spare,
     });
   }
 
@@ -1520,7 +1511,6 @@ export function createPhotoTable(panel, layout, onHeld) {
       // A raised print lifts what lies on it, and that a little more, but the
       // weight of a deep pile keeps the rest flat.
       print.reach = lowers.length ? 1 + Math.min(...lowers.map((lower) => lower.reach)) : 0;
-      if (print.part) print.reach = REACH - 1;
       if (!print.awake && !lowers.length && !print.wasOver && !print.dirty) continue;
       if (dt > 0 && !print.fall && (print.awake || lowers.length)) {
         if (paper()) bend(print, lowers, dt);
@@ -1569,27 +1559,23 @@ export function createPhotoTable(panel, layout, onHeld) {
       if (print.fall) drop(print, elapsed);
       else for (let i = 0; i < steps; i += 1) step(print, elapsed / steps);
 
-      if (!print.emerging && print.cast < 1) print.cast = Math.min(1, print.cast + elapsed / 0.15);
+      if (print.rise) rise(print, elapsed);
+      if (print.emerging) {
+        const pulling = print.mode === 'pull';
+        if (pulling) print.pull.since += elapsed;
+        if (pulling && print.pull.since > 0.9) print.pins.clear();
+        climb(print);
+      }
+      // On top, all of it, before it leaves the table.
+      if (print.mode === 'pull' && !print.emerging && risen(print)) {
+        print.mode = print.pull.after;
+        print.landing = print.mode === 'table';
+      }
       if (renderer && print === held) develop(print, elapsed);
       else if (print.has.full) giveBack(print, elapsed);
     }
 
     if (renderer) shapeAll(elapsed);
-    for (const print of prints) {
-      if (print.emerging) comeUp(print, elapsed);
-      // Clear of the others: up to the eye, or down on top of the pile.
-      if (print.mode === 'pull' && !print.emerging) {
-        print.mode = print.pull.after;
-        print.landing = print.mode === 'table';
-        if (print.mode === 'held') raise(print, true);
-      }
-      // Something has landed on top of it while it was being dragged about.
-      if (print.mode === 'drag' && !print.emerging && paper() && print.now.p < 0.015 &&
-        pile.slice(pile.indexOf(print) + 1).some(settled)) {
-        print.emerging = true;
-        print.since = 0;
-      }
-    }
     let anyAwake = Boolean(queue);
     for (const print of prints) {
       if (!print.awake) continue;
@@ -1673,8 +1659,9 @@ export function createPhotoTable(panel, layout, onHeld) {
     renderer = null;
     panel.classList.remove('is-gl', 'is-raining');
     for (const print of prints) {
-      print.emerging = print.through = false;
-      print.part = null;
+      print.emerging = false;
+      print.rise = null;
+      print.pins.clear();
       print.gripAt = null;
       if (print.mode === 'pull') {
         print.mode = print.pull.after;
@@ -1721,8 +1708,8 @@ export function createPhotoTable(panel, layout, onHeld) {
       for (const print of prints) {
         if (print.mode === 'pull') print.mode = print.pull.after;
         if (print.emerging) raise(print);
-        print.emerging = print.through = false;
-        print.part = null;
+        print.emerging = false;
+        print.pins.clear();
       }
       if (prints.every((print) => print.ready)) showAll();
     }

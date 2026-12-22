@@ -78,6 +78,10 @@ uniform float uLength;
 uniform float uSharp;
 uniform sampler2D uUnder; // the copy shown so far, and a better one coming over it
 uniform sampler2D uOver;
+#ifdef CUT
+uniform vec2 uWay;      // toward the raised side of a print coming up through others
+uniform vec2 uCut;      // the piece of it to draw: from one line to another
+#endif
 out vec4 color;
 const vec3 LIGHT = normalize(vec3(-0.27, -0.42, 1.0));
 const vec3 SHINE = normalize(vec3(-0.2, -0.3, 1.0));
@@ -100,6 +104,10 @@ float pool(vec3 n) {
 }
 
 void main() {
+#ifdef CUT
+  float along = dot(vPaper, uWay);
+  if (along <= uCut.x || along > uCut.y) discard;
+#endif
   vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   vec2 edge = uHalf - abs(vPaper);
   float rim = min(edge.x, edge.y) * uLength;
@@ -136,8 +144,18 @@ void main() {
 }`;
 
 const DEPTH_FRAG = `#version 300 es
-precision lowp float;
-void main() {}`;
+precision highp float;
+#ifdef CUT
+in vec2 vPaper;
+uniform vec2 uWay;      // toward the raised side of a print coming up through others
+uniform vec2 uCut;      // the piece of it to draw: from one line to another
+#endif
+void main() {
+#ifdef CUT
+  float along = dot(vPaper, uWay);
+  if (along <= uCut.x || along > uCut.y) discard;
+#endif
+}`;
 
 const SHADOW_VERT = `#version 300 es
 precision highp float;
@@ -161,6 +179,9 @@ uniform vec2 uHalf;
 uniform float uLength;
 uniform float uStrength;
 uniform vec2 uTurn;
+uniform vec2 uWay;      // as for the sheet
+uniform vec2 uCut;
+uniform vec2 uSoft;     // half its length that way, and how softly the shadow ends
 out vec4 color;
 float span(float x, float h, float blur) {
   vec2 t = tanh(clamp(1.7 * vec2(x + h, x - h) / blur, -9.0, 9.0)); // large inputs overflow on some GPUs
@@ -178,6 +199,10 @@ void main() {
   float mid = 0.42 * cover(vec2(1.0, 3.0), 8.0 + min(gap, 140.0) * 0.5) / (1.0 + gap * 0.006);
   float far = 0.26 * cover(vec2(2.0, 7.0), 21.0 + min(gap, 140.0) * 0.55) / (1.0 + gap * 0.006);
   float a = 1.0 - (1.0 - near) * (1.0 - mid) * (1.0 - far);
+  // A piece of a print throws its own share of the shadow.
+  float along = clamp(dot(vPaper.xy, uWay), -uSoft.x, uSoft.x);
+  vec2 past = smoothstep(uCut - 1.6 * uSoft.y, uCut + 0.4 * uSoft.y, vec2(along)); // dark against the line
+  a *= past.x * (1.0 - past.y);
   float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   color = vec4(0.0, 0.0, 0.0, clamp(a * uStrength + grain / 255.0, 0.0, 1.0));
 }`;
@@ -262,11 +287,15 @@ export function createRenderer(canvas, sheets) {
     }
     return { made, at };
   };
+  // Leaving out part of a sheet is slower to draw, so only a cut one does it.
+  const cutting = (source) => source.replace('\n', '\n#define CUT\n');
   const sheetProgram = program(SHEET_VERT, SHEET_FRAG);
   const depthProgram = program(SHEET_VERT, DEPTH_FRAG);
+  const cutSheetProgram = program(SHEET_VERT, cutting(SHEET_FRAG));
+  const cutDepthProgram = program(SHEET_VERT, cutting(DEPTH_FRAG));
   const shadowProgram = program(SHADOW_VERT, SHADOW_FRAG);
   const fillProgram = program(FILL_VERT, FILL_FRAG);
-  if (!sheetProgram || !depthProgram || !shadowProgram || !fillProgram) return null;
+  if (!sheetProgram || !depthProgram || !cutSheetProgram || !cutDepthProgram || !shadowProgram || !fillProgram) return null;
 
   const buffer = (target, data, usage) => {
     const made = gl.createBuffer();
@@ -434,9 +463,10 @@ export function createRenderer(canvas, sheets) {
 
     // layers: [{ index, shadow, sharp, fine, matte, changed }], bottom first; `sharp`
     // and `fine` bring in the larger copies, `matte` the surface of the paper. Everything
-    // from `dimFrom` on is drawn over a black veil. `spare` is one sheet, by index,
-    // on which the shadows of those above it are weakened to `shade`.
-    draw({ origin, eye, layers, dim, dimFrom, spare }) {
+    // from `dimFrom` on is drawn over a black veil. `cut` is the
+    // piece of the sheet to draw: { x, y } points to its raised side, and `from` and
+    // `to` are lines across it.
+    draw({ origin, eye, layers, dim, dimFrom }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
@@ -458,12 +488,10 @@ export function createRenderer(canvas, sheets) {
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       };
 
-      // The spared sheet is marked in the stencil as far as it shows.
-      const mark = (value) => {
-        gl.stencilFunc(gl.ALWAYS, value, 1);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      const cutTo = ({ at }, cut) => {
+        gl.uniform2f(at.uWay, cut?.x ?? 1, cut?.y ?? 0);
+        gl.uniform2f(at.uCut, cut?.from ?? -9, cut?.to ?? 9);
       };
-      let marked = false;
       const depthOf = (n) => 1 - ((n + 1) / slices) * 2;
 
       // Depths first, so that what lies hidden in the pile is not painted for nothing.
@@ -471,7 +499,12 @@ export function createRenderer(canvas, sheets) {
       gl.colorMask(false, false, false, false);
       layers.forEach((layer, n) => {
         const part = parts[layer.index];
-        frame(depthProgram, depthOf(n));
+        const used = layer.cut ? cutDepthProgram : depthProgram;
+        frame(used, depthOf(n));
+        if (layer.cut) {
+          gl.uniform2f(used.at.uHalf, part.sheet.halfW, part.sheet.halfH);
+          cutTo(used, layer.cut);
+        }
         gl.bindVertexArray(part.mesh);
         if (layer.changed) {
           gl.bindBuffer(gl.ARRAY_BUFFER, part.meshData);
@@ -501,25 +534,27 @@ export function createRenderer(canvas, sheets) {
             gl.bindBuffer(gl.ARRAY_BUFFER, part.shadowData);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet.shadow);
           }
-          const paint = () => gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
-          if (marked) {
+          cutTo(shadowProgram, layer.cut);
+          gl.uniform2f(at.uSoft, layer.cut?.reach ?? 9, layer.cut?.soft ?? 1);
+          // The upper pieces of a print throw no shadow on the lower ones.
+          if (layer.cut) {
+            gl.enable(gl.STENCIL_TEST);
+            gl.stencilFunc(gl.NOTEQUAL, layer.index + 1, 255);
             gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-            gl.stencilFunc(gl.EQUAL, 0, 1);
-            paint();
-            gl.stencilFunc(gl.EQUAL, 1, 1);
-            gl.uniform1f(at.uStrength, layer.shadow * spare.shade);
           }
-          paint();
+          gl.drawElements(gl.TRIANGLES, part.shadowCount, gl.UNSIGNED_SHORT, 0);
+          gl.disable(gl.STENCIL_TEST);
         }
 
-        if (spare?.index === layer.index) {
+        const used = layer.cut ? cutSheetProgram : sheetProgram;
+        frame(used, depth);
+        if (layer.cut) {
+          cutTo(used, layer.cut);
           gl.enable(gl.STENCIL_TEST);
-          mark(1);
-          marked = true;
-        } else if (marked) mark(0);
-
-        frame(sheetProgram, depth);
-        const { at } = sheetProgram;
+          gl.stencilFunc(gl.ALWAYS, layer.index + 1, 255);
+          gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        }
+        const { at } = used;
         gl.uniform2f(at.uHalf, sheet.halfW, sheet.halfH);
         gl.uniform2f(at.uCrop, ...(part.crop ?? [1, 1]));
         gl.uniform1f(at.uLength, layer.length);
@@ -540,8 +575,8 @@ export function createRenderer(canvas, sheets) {
         gl.bindTexture(gl.TEXTURE_2D, under ?? blank);
         gl.bindVertexArray(part.mesh);
         gl.drawElements(gl.TRIANGLES, part.meshCount, gl.UNSIGNED_SHORT, 0);
+        gl.disable(gl.STENCIL_TEST);
       });
-      gl.disable(gl.STENCIL_TEST);
       if (dim > 0 && dimFrom >= layers.length) veil();
     },
 
