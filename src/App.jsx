@@ -7,8 +7,8 @@ import { TIDEPOOL_TOTAL, TidepoolWorkPreview } from './TidepoolWorkPreview.jsx';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
-  { href: '#career', label: 'Career', className: 'nav-secondary' },
   { href: '#work', label: 'Work', className: 'nav-secondary' },
+  { href: '#career', label: 'Career', className: 'nav-secondary' },
   { href: '#photography', label: 'Photography', className: 'nav-secondary' },
 ];
 
@@ -754,6 +754,12 @@ export function App() {
         <span className="about-anchor" id="about" aria-hidden="true" />
       </div>
 
+      <section className="work-panel" id="work" aria-labelledby="work-heading">
+        <div className="work-inner">
+          <WorkMosaic projects={workProjects} Preview={WorkPreview} usePointer={useWorkPointer} onIntent={prefetchProject} />
+        </div>
+      </section>
+
       <section className={careerNear ? 'career-panel is-near' : 'career-panel'} id="career">
         <div className="career-inner">
           <div className="career-layout">
@@ -794,12 +800,6 @@ export function App() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="work-panel" id="work" aria-labelledby="work-heading">
-        <div className="work-inner">
-          <WorkMosaic projects={workProjects} Preview={WorkPreview} usePointer={useWorkPointer} onIntent={prefetchProject} />
         </div>
       </section>
 

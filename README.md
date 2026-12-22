@@ -8,7 +8,7 @@ The opening experience is intentionally minimal: a full-bleed photograph, a smal
 
 - Full-bleed film photograph of globes as the landing view.
 - Large white Helvetica-style type for `Edgar Agunias`.
-- Right-justified navigation for `About Me`, `Career`, and `Photography`.
+- Right-justified navigation for `About Me`, `Work`, `Career`, and `Photography`.
 - Scroll-linked vertical push into the About Me view: the globe photograph exits upward while the graduation photograph enters from below.
 - The existing `About Me` navigation link stays solid while sliding beside the clickable `Edgar Agunias` in the upper-right black space; it grows to the same size and its comma fades in, while the other navigation items fade away.
 - Responsive layout with reduced-motion support and keyboard-visible focus states.
