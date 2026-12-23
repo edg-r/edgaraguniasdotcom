@@ -70,9 +70,15 @@ function prefetchProject({ href, id }) {
 }
 
 const aboutCopy = [
-  'As thankful son of a career US Navy Veteran and Migration Policy Analyst, I have lived more of my life outside of the US, than inside. Which I know, has given me a unique perspective on my place and more importantly the United States’ place in geopolitics. Growing up in Italy, Thailand, the Philippines, and the Netherlands I have attended international schools with just about every possible, nationality, ethnicity, religious background, and socioeconomic status.',
-  'Using this lived experience, I focused on quantitative sociology, at the University of Amsterdam. Putting academic names to cultural experiences I had grown up learning intuitively. I developed my quantitative and mixed method skills in data analysis with programs such as STATA and SPSS. As well as my interpersonal skills by joining the Interdisciplinary Honours and Talent Programme.',
-  'I am passionate about international relations and thrive in multicultural environments. I pride myself on my pragmatism, communication and leadership skills, which allow me to adapt to any working environment.',
+  'As the thankful son of a career US Navy veteran and a migration policy analyst, I have lived more of my life outside of the US than inside. Growing up in Italy, Thailand, the Philippines, and the Netherlands, I attended international schools with just about every possible nationality, ethnicity, religious background, and socioeconomic status. That has given me a unique perspective on my place, and more importantly the United States’ place, in geopolitics.',
+  'At the University of Amsterdam I studied Sociology, putting academic names to cultural experiences I had grown up learning intuitively. I trained in mixed methods and joined the Interdisciplinary Honours and Talent Programme. I also crossed town to Vrije Universiteit Amsterdam for a minor in Economics, where my final paper looked at what corruption costs an economy.',
+  <>
+    My bachelor’s thesis, <em>Scripted Justice</em>, asked whether <em>Law &amp; Order</em> changed how
+    it showed police force after Rodney King. I coded 60 episodes by hand and ran the statistics, and
+    the answer surprised me: the level of force didn’t significantly change. A character’s sex and
+    socioeconomic status mattered far more.
+  </>,
+  'Now I am a Master of International Affairs candidate at UC San Diego’s School of Global Policy and Strategy, specializing in Southeast Asia, a region I once called home. My coursework pairs security, from Korean Security to Foundations of Strategic Studies, with quantitative methods and Geographic Information Systems (GIS). I use those tools to ask questions I care about, like where Japanese investment lands in the US and what satellite images can tell us about disappearing water in Morocco.',
 ];
 
 // The story photographs fill the viewport with `object-fit: cover`, so on a
@@ -602,8 +608,8 @@ export function App() {
             tabIndex={isCopyInteractive ? 0 : -1}
             inert={isHolding}
           >
-            {aboutCopy.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
+            {aboutCopy.map((paragraph, index) => (
+              <p key={index}>{paragraph}</p>
             ))}
           </div>
 

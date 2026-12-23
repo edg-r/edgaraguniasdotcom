@@ -115,11 +115,13 @@ a:focus-visible {
   z-index: 2;
   top: var(--about-copy-top);
   right: var(--page-inset);
-  width: min(40vw, 40rem);
+  width: max(min(40vw, 40rem), min(44vw, 30rem));
   max-height: calc(100svh - var(--about-copy-top) - var(--page-inset));
-  overflow: hidden;
+  /* The type follows the height too, so the whole biography fits a short laptop screen.
+     A window shorter than that scrolls it. */
+  overflow: hidden auto;
   color: #fff;
-  font-size: clamp(1rem, 1.15vw, 1.4rem);
+  font-size: clamp(0.85rem, min(max(1rem, 1.15vw), 2svh), 1.4rem);
   font-weight: 400;
   letter-spacing: -0.012em;
   line-height: 1.32;
@@ -131,6 +133,10 @@ a:focus-visible {
     0
   );
   will-change: opacity, transform;
+}
+
+.about-copy.is-interactive {
+  pointer-events: auto;
 }
 
 .about-copy p {
@@ -313,6 +319,18 @@ nav a:hover {
   scroll-snap-stop: normal;
 }
 
+/* On a tablet the biography crosses the white shirt. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .about-copy {
+    box-sizing: border-box;
+    padding: 0.45rem 0.7rem;
+    border-radius: 0.45rem;
+    background: rgb(0 0 0 / 46%);
+    font-size: clamp(0.85rem, 1.85svh, 0.92rem);
+    text-shadow: 0 1px 0.6rem rgb(0 0 0 / 70%);
+  }
+}
+
 @media (max-width: 600px) {
   .story-image-hero {
     object-position: 44% 52%;
@@ -349,8 +367,10 @@ nav a:hover {
     right: 1.5rem;
     width: calc(100% - 3rem);
     max-height: max(18rem, calc(100svh - 26rem));
-    overflow-y: auto;
-    padding: 0.45rem 0.55rem;
+    padding: 0.45rem 0.55rem 2.4rem;
+    /* The fade shows that there is more to scroll; the padding lifts the last line clear. */
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 2.6rem), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 2.6rem), transparent);
     border-radius: 0.45rem;
     background: linear-gradient(90deg, rgb(0 0 0 / 32%), rgb(0 0 0 / 12%));
     font-size: clamp(0.86rem, 3.6vw, 0.98rem);
@@ -359,7 +379,6 @@ nav a:hover {
   }
 
   .about-copy.is-interactive {
-    pointer-events: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
