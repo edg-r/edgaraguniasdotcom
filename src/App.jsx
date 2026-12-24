@@ -616,7 +616,7 @@ export function App() {
           <div className="hero-content" inert={isHolding}>
             <h1>
               <a className="name-link" href="#top">
-                Edgar Agunias
+                Edgar Mikael Agunias
               </a>
             </h1>
 

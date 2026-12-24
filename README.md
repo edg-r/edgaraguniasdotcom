@@ -7,10 +7,10 @@ The opening experience is intentionally minimal: a full-bleed photograph, a smal
 ## Current experience
 
 - Full-bleed film photograph of globes as the landing view.
-- Large white Helvetica-style type for `Edgar Agunias`.
+- Large white Helvetica-style type for `Edgar Mikael Agunias`.
 - Right-justified navigation for `About Me`, `Work`, `Career`, and `Photography`.
 - Scroll-linked vertical push into the About Me view: the globe photograph exits upward while the graduation photograph enters from below.
-- The existing `About Me` navigation link stays solid while sliding beside the clickable `Edgar Agunias` in the upper-right black space; it grows to the same size and its comma fades in, while the other navigation items fade away.
+- The existing `About Me` navigation link stays solid while sliding beside the clickable `Edgar Mikael Agunias` in the upper-right black space; it grows to the same size and its comma fades in, while the other navigation items fade away.
 - Responsive layout with reduced-motion support and keyboard-visible focus states.
 
 The Career section shows the resume as a pointer-responsive card that opens the PDF, with a download link and a link to LinkedIn. The Photography section is a tabletop where film prints drop in from above the screen: drag them around, pull one out from under the others and watch them tip up, click one to pick it up and turn it in the hand, then put it down somewhere else.

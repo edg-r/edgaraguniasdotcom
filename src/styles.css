@@ -208,7 +208,7 @@ a:focus-visible {
   justify-content: flex-start;
   align-items: flex-start;
   gap: clamp(1.45rem, 3.2vw, 3rem);
-  width: min(100%, 50rem);
+  width: min(100%, 64rem);
   min-height: 100svh;
   margin-left: auto;
   padding: var(--hero-top) var(--page-inset) var(--page-inset) 0;
@@ -360,7 +360,9 @@ nav a:hover {
   .about-story {
     --hero-top: clamp(5.75rem, 13vh, 9rem);
     --about-top: 1.25rem;
-    --hero-name-size: clamp(2.7rem, 12vw, 4.5rem);
+    /* The full name fills one line; it must not wrap, or it would jump as it shrinks. */
+    --hero-name-size: calc((100vw - 3rem) / 8.8);
+    --name-scale-end: 0.55;
     /* The biography starts close under the heading and ends where the prints need it to. */
     --about-copy-gap: 0.75rem;
     --about-copy-end: calc(6.5rem + max(18rem, 100svh - 26rem));
