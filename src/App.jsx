@@ -8,8 +8,8 @@ import { WorkReel } from './WorkReel.jsx';
 
 const navItems = [
   { href: '#about', label: 'About Me', className: 'nav-about' },
-  { href: '#work', label: 'Work', className: 'nav-secondary' },
-  { href: '#career', label: 'Career', className: 'nav-secondary' },
+  { href: '#work', label: 'Research Projects', className: 'nav-secondary' },
+  { href: '#career', label: 'Resume', className: 'nav-secondary' },
   { href: '#photography', label: 'Photography', className: 'nav-secondary' },
 ];
 
@@ -654,7 +654,7 @@ export function App() {
         <div className="career-inner">
           <div className="career-layout">
             <div className="career-resume-column">
-              <h2>Career</h2>
+              <h2>Resume</h2>
               <a
                 className="career-resume-card"
                 ref={resumeCardRef}

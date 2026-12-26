@@ -649,6 +649,7 @@ nav a:hover {
   font-weight: 400;
   letter-spacing: -0.075em;
   line-height: 1;
+  white-space: nowrap;
 }
 
 @media (max-width: 760px) {

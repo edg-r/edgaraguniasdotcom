@@ -125,7 +125,7 @@ export function WorkReel({ projects, Preview, onIntent }) {
   return (
     <>
       <div className="work-head">
-        <h2 id="work-heading">Work</h2>
+        <h2 id="work-heading">Research Projects</h2>
         <p className="work-hint">
           <span className="work-hint-mouse">Point at the picture to explore it</span>
           <span className="work-hint-touch">Drag across the picture to explore it</span>
