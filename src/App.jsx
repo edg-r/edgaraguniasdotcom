@@ -637,7 +637,7 @@ export function App() {
           </div>
 
           <p className="photo-credit">
-            Photographs by Edgar&nbsp;Agunias&nbsp;·&nbsp;2026
+            Photographs by Edgar&nbsp;Agunias
           </p>
 
           <div className="about-target" aria-hidden="true" />
