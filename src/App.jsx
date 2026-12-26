@@ -636,6 +636,10 @@ export function App() {
             </nav>
           </div>
 
+          <p className="photo-credit">
+            Photographs by Edgar&nbsp;Agunias&nbsp;·&nbsp;2026
+          </p>
+
           <div className="about-target" aria-hidden="true" />
         </div>
 
